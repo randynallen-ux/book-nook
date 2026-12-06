@@ -287,7 +287,7 @@ function artImg(a, cls = 'art-img') {
 function artCards(bookId) {
   const list = artFor(bookId);
   if (!list.length) return '';
-  return `<section class="art-section"><h3>Your pictures</h3><div class="art-cards">${list.map((a) => {
+  return `<section class="art-section"><h3>${isParent() ? `${esc(R())}'s pictures` : 'Your pictures'}</h3><div class="art-cards">${list.map((a) => {
     const label = `<span class="art-label">${MILESTONE[a.milestone]}</span>`;
     const stuck = ['pending', 'working'].includes(a.status) && Date.now() - new Date(a.updated_at).getTime() > STUCK_MS;
     if (a.status === 'ready' && S.artUrls[a.storage_path]) {
