@@ -96,6 +96,7 @@ function toast(msg) {
 function friendly(e) {
   const m = String(e?.message || e || '');
   if (/not_invited|Database error saving new user/i.test(m)) return "That username isn't on Book Nook's invite list. Ask Dad.";
+  if (/signup_disabled|Signups not allowed/i.test(m)) return 'New logins are turned off. If you already have one, tap Sign in.';
   if (/bad_username/.test(m)) return 'Usernames are 2–30 letters or numbers (dots, dashes and underscores are OK too).';
   if (/should be at least|weak/i.test(m)) return 'Passwords need at least 8 characters.';
   if (/Invalid login credentials/i.test(m)) return 'Wrong email or password.';
