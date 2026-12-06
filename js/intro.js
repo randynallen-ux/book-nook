@@ -1,6 +1,6 @@
 // The Christmas opening, set in the world of Lauren Roberts' Powerless trilogy (her
 // favorite): a chest sealed by the crown of Ilya, three trials echoing the Purging Trials
-// (Loot Alley, Plummet Mount, the maze in the Bowl), then Dad's letter and the book purse.
+// (Loot Alley, Plummet Mount, the maze in the Bowl), then Father's letter and the book purse.
 // Everything is drawn and synthesized in code: no images or audio files.
 import { sfx } from './intro-audio.js';
 
@@ -273,7 +273,7 @@ function mountainSVG() {
 
 /* ------------------------------ the scenes ------------------------------ */
 
-export function playIntro({ name = 'there', from = 'Dad', note = '', word, riddle, purse = null, holidays = false, preview = false, onDone = () => {} }) {
+export function playIntro({ name = 'there', from = 'Father', note = '', word, riddle, purse = null, holidays = false, preview = false, onDone = () => {} }) {
   const answer = String(word || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 8);
   const WORD = answer.length >= 3 ? answer : DEFAULT_WORD;
   const RIDDLE = (riddle && riddle.trim()) || (WORD === DEFAULT_WORD ? DEFAULT_RIDDLE
@@ -632,7 +632,7 @@ export function playIntro({ name = 'there', from = 'Dad', note = '', word, riddl
     return alive(id);
   }
 
-  /* 6. Dad's letter */
+  /* 6. Father's letter */
   async function letter(id) {
     if (!note) return true;
     chest.classList.add('open', 'cracked');

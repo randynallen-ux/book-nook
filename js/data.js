@@ -122,12 +122,12 @@ function makeDemo() {
     return {
       role: 'reader',
       profiles: [
-        { id: DAD, role: 'parent', display_name: 'Dad' },
+        { id: DAD, role: 'parent', display_name: 'Father' },
         { id: KID, role: 'reader', display_name: 'Kiddo' },
       ],
       books,
       notes: {},
-      quotes: [], recaps: [], surprises: [], goal: null, welcomeSeen: null, welcomeNote: 'Merry Christmas! Happy reading. Love, Dad',
+      quotes: [], recaps: [], surprises: [], goal: null, welcomeSeen: null, welcomeNote: 'Merry Christmas! Happy reading. Love, Father',
       purseTotal: 200, purseStart: new Date(Date.now() - 864e5).toISOString(), puzzleWord: null,
       puzzleRiddle: null,
       requests: [{

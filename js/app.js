@@ -29,7 +29,7 @@ const FMT = { hardcover: 'Hardcover', paperback: 'Paperback', either: 'Either fo
 const URGENCY = { 1: 'Whenever', 2: 'Soon', 3: 'Really want it' };
 const OPEN = ['pending', 'approved', 'ordered', 'talk', 'not_now'];
 
-const P = () => S.profiles.find((p) => p.role === 'parent')?.display_name || 'Dad';
+const P = () => S.profiles.find((p) => p.role === 'parent')?.display_name || 'Father';
 const R = () => S.profiles.find((p) => p.role === 'reader')?.display_name || 'Reader';
 const isParent = () => S.me?.role === 'parent';
 
@@ -97,13 +97,13 @@ function toast(msg) {
 
 function friendly(e) {
   const m = String(e?.message || e || '');
-  if (/not_invited|Database error saving new user/i.test(m)) return "That username isn't on Book Nook's invite list. Ask Dad.";
+  if (/not_invited|Database error saving new user/i.test(m)) return "That username isn't on Book Nook's invite list. Ask Father.";
   if (/signup_disabled|Signups not allowed/i.test(m)) return 'New logins are turned off. If you already have one, tap Sign in.';
   if (/bad_username/.test(m)) return 'Usernames are 2–30 letters or numbers (dots, dashes and underscores are OK too).';
   if (/should be at least|weak/i.test(m)) return 'Passwords need at least 8 characters.';
   if (/Invalid login credentials/i.test(m)) return 'Wrong email or password.';
   if (/already registered|already been registered/i.test(m)) return 'That email already has a login. Tap Sign in instead.';
-  if (/confirm_email|Email not confirmed/i.test(m)) return 'That login still needs its email confirmed. Ask Dad to switch off email confirmation in Supabase.';
+  if (/confirm_email|Email not confirmed/i.test(m)) return 'That login still needs its email confirmed. Ask Father to switch off email confirmation in Supabase.';
   if (/duplicate key|books_reader_/i.test(m)) return 'That book is already in your books.';
   if (/one_open_request/i.test(m)) return 'You already have an open ask for that book.';
   if (/Failed to fetch|NetworkError|network/i.test(m)) return "Can't reach the internet right now. Try again in a moment.";
