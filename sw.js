@@ -1,5 +1,5 @@
 // Book Nook service worker: offline shell, push notifications.
-const CACHE = 'booknook-v2';
+const CACHE = 'booknook-v3';
 const SHELL = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/books.js', './js/data.js', './js/scanner.js', './js/push.js', './js/config.js',
@@ -23,7 +23,12 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith((async () => {
     try {
-      const res = await fetch(req);
+      // no-cache = always check GitHub for a newer copy (a cheap 304 when unchanged),
+      // so app updates show up on the next open instead of up to 10 minutes later.
+      const fresh = req.mode === 'navigate'
+        ? new Request(req.url, { cache: 'no-cache', credentials: 'same-origin' })
+        : new Request(req, { cache: 'no-cache' });
+      const res = await fetch(fresh);
       if (res.ok) (await caches.open(CACHE)).put(req, res.clone());
       return res;
     } catch {
