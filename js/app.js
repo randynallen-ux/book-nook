@@ -2,6 +2,7 @@ import { db, isDemo } from './data.js';
 import * as B from './books.js';
 import { scannerSupported, startScanner } from './scanner.js';
 import { pushState, enablePush, syncPush } from './push.js';
+import { playIntro, DEFAULT_WORD, DEFAULT_RIDDLE } from './intro.js';
 
 /* ============================ state & helpers ============================ */
 
@@ -107,6 +108,8 @@ function friendly(e) {
   if (/one_open_request/i.test(m)) return 'You already have an open ask for that book.';
   if (/Failed to fetch|NetworkError|network/i.test(m)) return "Can't reach the internet right now. Try again in a moment.";
   if (/Password should be/i.test(m)) return m;
+  if (/bad_word/.test(m)) return 'The puzzle word needs 3 to 8 letters (A to Z only).';
+  if (/bad_amount/.test(m)) return "That amount doesn't look right.";
   return 'Something went wrong. Please try again.';
 }
 
@@ -187,6 +190,7 @@ const ICON = {
   door: '<path d="M6 21V5.5A2.5 2.5 0 0 1 8.5 3h7A2.5 2.5 0 0 1 18 5.5V21M3.5 21h17"/><circle cx="14.6" cy="12.5" r=".6" fill="currentColor"/>',
   gift: '<path d="M4.5 10.5h15V20h-15zM3.5 7.5h17v3h-17zM12 7.5V20"/><path d="M12 7.5C10.3 4 6.8 4.3 7.2 6.4c.2 1 4.8 1.1 4.8 1.1zm0 0c1.7-3.5 5.2-3.2 4.8-1.1-.2 1-4.8 1.1-4.8 1.1z"/>',
   moon: '<path d="M19.5 14.6A7.9 7.9 0 1 1 9.4 4.5a6.3 6.3 0 0 0 10.1 10.1z"/><path d="M17 3.5v3M15.5 5h3"/>',
+  purse: '<path d="M8.6 7.5 6.8 4h10.4l-1.8 3.5"/><path d="M8.6 7.5h6.8c3.5 2.4 5.6 5.6 5.1 8.8-.5 2.8-3.4 4.2-8.5 4.2s-8-1.4-8.5-4.2c-.5-3.2 1.6-6.4 5.1-8.8z"/><path d="M12 11.3v6M14 12.4c-.6-.7-3.8-1-3.8.8 0 1.9 3.8 1 3.8 2.9 0 1.7-3.1 1.6-4 .7"/>',
   barcode: '<path d="M4 5.5v13M6.5 5.5v13M9.5 5.5v13M12 5.5v13M15 5.5v13M17.5 5.5v13M20 5.5v13"/>',
 };
 const icon = (n, size = 24) => `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
@@ -540,9 +544,54 @@ async function openRecap(year) {
   else openSheet(html, { label: `Your ${r.year} in books` });
 }
 
+// Dad's book money: the total he set, less the prices of asks he's ordered since.
+const money = (n) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
+function purse() {
+  const p = S.profiles.find((x) => x.role === 'parent');
+  if (p?.purse_total == null) return null;
+  const total = Number(p.purse_total);
+  const since = p.purse_start ? new Date(p.purse_start).getTime() : 0;
+  const counted = S.requests.filter((r) => ['ordered', 'arrived'].includes(r.status) && r.price != null
+    && (!r.ordered_at || new Date(r.ordered_at).getTime() >= since));
+  const spent = Math.round(counted.reduce((n, r) => n + Number(r.price), 0) * 100) / 100;
+  return { total, spent, left: Math.round((total - spent) * 100) / 100, count: counted.length };
+}
+function purseCard() {
+  const pu = purse();
+  if (!pu) return '';
+  const pct = pu.total ? Math.max(0, Math.min(100, Math.round((pu.left / pu.total) * 100))) : 0;
+  const who = isParent() ? `${esc(R())}'s book purse` : 'Your book purse';
+  let sub = '';
+  if (pu.left <= 0) sub = isParent() ? (pu.left < 0 ? `Over by ${money(-pu.left)}.` : 'All spent.') : `It's all spent. You can still ask ${esc(P())}!`;
+  else if (!isParent() && pu.count) sub = `${plural(pu.count, 'book')} ordered so far.`;
+  return `<section class="purse-card">
+    <span class="purse-icon">${icon('purse', 30)}</span>
+    <div class="purse-text"><span class="eyebrow">${who}</span>
+      <p><strong>${money(Math.max(0, pu.left))}</strong> left <span class="muted">of ${money(pu.total)}</span></p>
+      <div class="bar" role="progressbar" aria-label="Book money left" aria-valuemin="0" aria-valuemax="${pu.total}" aria-valuenow="${Math.max(0, pu.left)}"><span style="width:${pct}%"></span></div>
+      ${sub ? `<span class="small muted">${sub}</span>` : ''}
+    </div></section>`;
+}
+
+// The Christmas opening: plays once, the first time she opens Book Nook.
+function playOpening(preview = false) {
+  const reader = S.profiles.find((p) => p.role === 'reader');
+  const parent = S.profiles.find((p) => p.role === 'parent');
+  const pu = purse();
+  playIntro({
+    name: reader?.display_name || 'there', from: P(), note: parent?.welcome_note || '',
+    word: parent?.puzzle_word, riddle: parent?.puzzle_riddle,
+    purse: pu ? { total: pu.total } : null, holidays: isHolidays(), preview,
+    onDone: (completed) => {
+      if (!preview) markWelcome();
+      if (completed) showWelcome(preview, true);
+    },
+  });
+}
+
 // The one-time welcome (the parent can preview it, and reset it).
 function isHolidays(d = new Date()) { return (d.getMonth() === 11 && d.getDate() >= 15) || (d.getMonth() === 0 && d.getDate() <= 6); }
-function showWelcome(preview = false) {
+function showWelcome(preview = false, afterIntro = false) {
   const reader = S.profiles.find((p) => p.role === 'reader');
   const parent = S.profiles.find((p) => p.role === 'parent');
   const note = parent?.welcome_note;
@@ -550,9 +599,9 @@ function showWelcome(preview = false) {
   const waiting = S.art.some((a) => a.status === 'ready' && !a.book_id);
   openSheet(`<div class="welcome">
     <div class="welcome-art">${crest(88)}</div>
-    <h2 tabindex="-1">${isHolidays() ? `Merry Christmas, ${esc(name)}!` : `Welcome, ${esc(name)}!`}</h2>
+    <h2 tabindex="-1">${afterIntro ? 'Your shelves await' : isHolidays() ? `Merry Christmas, ${esc(name)}!` : `Welcome, ${esc(name)}!`}</h2>
     <p>Book Nook is all yours: a place for your books, your wishlist, and a quick way to ask ${esc(P())} for the next one.</p>
-    ${note ? `<blockquote class="note-from welcome-note">${esc(note).replace(/\n/g, '<br>')}<br><span class="small">— ${esc(P())}</span></blockquote>` : ''}
+    ${note && !afterIntro ? `<blockquote class="note-from welcome-note">${esc(note).replace(/\n/g, '<br>')}<br><span class="small">— ${esc(P())}</span></blockquote>` : ''}
     <ul class="welcome-list">
       <li>${icon('barcode')} Scan the barcodes on your books to fill your shelves fast.</li>
       <li>${icon('letter')} Ask ${esc(P())} for a book, hardcover or paperback.</li>
@@ -701,13 +750,13 @@ function renderRequests() {
     ['Earlier', ['arrived', 'declined', 'cancelled']],
   ];
   if (!S.requests.length) {
-    return `<section class="empty">
+    return `${purseCard()}<section class="empty">
       <h2>No asks yet</h2>
       <p>Find a book, tap <strong>Ask ${esc(P())}</strong>, and pick hardcover or paperback. You'll see ${esc(P())}'s answer here.</p>
       <button class="btn primary big" data-act="tab" data-tab="add">Find a book</button>
     </section>`;
   }
-  return `<h2 class="page-title">My asks</h2>` + groups.map(([title, sts]) => {
+  return `<h2 class="page-title">My asks</h2>${purseCard()}` + groups.map(([title, sts]) => {
     let list = S.requests.filter((r) => sts.includes(r.status));
     if (title === 'Earlier') list = list.slice(0, 20);
     if (!list.length) return '';
@@ -970,6 +1019,7 @@ function openAsk(b) {
       </fieldset>
       <label class="field"><span class="label">Note for ${esc(P())} <span class="muted">(optional)</span></span>
         <textarea name="note" rows="3" maxlength="500" placeholder="e.g. It's for book club on Friday"></textarea></label>
+      ${purse() ? `<p class="small muted purse-line">${icon('purse', 18)} Your book purse: <strong>${money(Math.max(0, purse().left))}</strong> left</p>` : ''}
       <button class="btn primary big" type="submit">Send to ${esc(P())}</button>
     </form>`, { label: `Ask ${P()}` });
   sheet._token = token;
@@ -1055,9 +1105,9 @@ function renderReview() {
   if (!S.requests.length) {
     return `<section class="empty"><h2>No requests yet</h2>
       <p>When ${esc(R())} asks for a book, it shows up here, and you'll get a notification if you turn them on in Settings.</p>
-      <button class="btn" data-act="settings">Turn on notifications</button></section>`;
+      <button class="btn" data-act="settings">Turn on notifications</button></section>${purseCard()}`;
   }
-  return `<h2 class="page-title">Book requests</h2>` + groups.map(([title, list]) => list.length ? `
+  return `<h2 class="page-title">Book requests</h2>${purseCard()}` + groups.map(([title, list]) => list.length ? `
     <section class="group"><h3>${esc(title)} <span class="count">${list.length}</span></h3>
       <ul class="cards">${list.map(parentCard).join('')}</ul></section>` : '').join('');
 }
@@ -1110,7 +1160,7 @@ function openReview(id) {
       ${r.isbn13 ? `<p class="small">Not the edition you expected? <a href="${esc(B.amazonSearch({ ...b, format: r.format_pref }))}" target="_blank" rel="noopener">Search Amazon for every ${esc(FMT[r.format_pref].toLowerCase())} ↗</a></p>` : ''}
       <p class="hint">Ship it to ${esc(R())}'s address at checkout. Then mark it ordered so ${esc(R())} knows it's coming.</p>
       <form data-form="ordered" data-id="${r.id}" class="ordered-form">
-        <label class="field"><span class="label">Price <span class="muted">(optional)</span></span><input name="price" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00"></label>
+        <label class="field"><span class="label">Price <span class="muted">${purse() ? `(comes out of her purse: ${money(purse().left)} left)` : '(optional)'}</span></span><input name="price" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00"></label>
         <label class="field"><span class="label">Arrives around <span class="muted">(optional)</span></span><input name="eta" type="date"></label>
         <button class="btn primary" type="submit">Mark as ordered</button>
       </form>
@@ -1284,12 +1334,23 @@ function openSettings() {
       <button class="btn ghost" data-act="demo-reset" data-confirm="Tap again to reset">Reset demo</button></div></section>` : ''}
     ${isParent() ? (() => {
       const rd = S.profiles.find((p) => p.role === 'reader');
-      return `<section class="group"><h3>Welcome for ${esc(R())}</h3>
-      <p class="muted small">${esc(R())} sees this once, the first time she opens Book Nook. ${rd?.welcome_seen_at ? `She saw it ${fmtDate(rd.welcome_seen_at)}.` : "She hasn't seen it yet."}</p>
+      const me = S.me;
+      const pu = purse();
+      return `<section class="group"><h3>Christmas opening for ${esc(R())}</h3>
+      <p class="muted small">${esc(R())} sees this once, the first time she opens Book Nook: the sealed chest, two trials, your note, then her book money. ${rd?.welcome_seen_at ? `She saw it ${fmtDate(rd.welcome_seen_at)}.` : "She hasn't seen it yet."}</p>
       <form data-form="welcome-note" class="stack">
-        <label class="field"><span class="label">Your note to her</span><textarea name="note" rows="3" maxlength="1000" placeholder="Merry Christmas! …">${esc(S.me.welcome_note || '')}</textarea></label>
-        <div class="decide"><button class="btn" type="submit">Save note</button><button class="btn ghost" type="button" data-act="welcome-preview">Preview</button>
+        <label class="field"><span class="label">Your note to her (the letter in the chest)</span><textarea name="note" rows="3" maxlength="1000" placeholder="Merry Christmas! …">${esc(me.welcome_note || '')}</textarea></label>
+        <label class="field"><span class="label">Rune lock word <span class="muted">(3–8 letters)</span></span><input name="word" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(me.puzzle_word || DEFAULT_WORD)}"></label>
+        <label class="field"><span class="label">Riddle for that word</span><textarea name="riddle" rows="4" maxlength="400">${esc(me.puzzle_riddle || (!me.puzzle_word || me.puzzle_word === DEFAULT_WORD ? DEFAULT_RIDDLE : ''))}</textarea></label>
+        <div class="decide"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" data-act="welcome-preview">Play preview</button>
         ${rd?.welcome_seen_at ? '<button class="btn ghost" type="button" data-act="welcome-reset">Show it to her again</button>' : ''}</div>
+      </form></section>
+      <section class="group"><h3>Book money</h3>
+      <p class="muted small">${pu ? `${money(Math.max(0, pu.left))} left of ${money(pu.total)} (${money(pu.spent)} spent on ${plural(pu.count, 'ordered book')}). Enter a price when you mark a book ordered and it comes out of her purse.` : `No purse set. ${esc(R())} won't see one.`}</p>
+      <form data-form="purse" class="stack">
+        <label class="field"><span class="label">Her purse total ($)</span><input name="total" type="number" inputmode="decimal" step="0.01" min="0" max="100000" value="${pu ? pu.total : ''}" placeholder="200"></label>
+        <div class="decide"><button class="btn" type="submit">Save amount</button>
+        ${pu ? '<button class="btn ghost" type="button" data-act="purse-restart" data-confirm="Tap again: spending so far stops counting">Start a fresh purse</button>' : ''}</div>
       </form></section>`;
     })() : ''}
     ${isDemo ? '' : `<section class="group"><h3>Password</h3>
@@ -1369,7 +1430,7 @@ async function start() {
       sessionStorage.removeItem('bn-share');
       if (!isParent()) await handleShared(shared);
     } else if (!isParent() && !S.me.welcome_seen_at) {
-      showWelcome();
+      playOpening();
     }
   } finally {
     S.starting = false;
@@ -1436,7 +1497,15 @@ const ACTIONS = {
     render();
   },
   'welcome-done': async () => { markWelcome(); await closeSheet(); },
-  'welcome-preview': () => showWelcome(true),
+  async 'welcome-preview'() { await closeSheet(); playOpening(true); },
+  async 'purse-restart'() {
+    const pu = purse();
+    if (!pu) return;
+    await db.setPurse(pu.total, true);
+    await refresh({ quiet: true });
+    toast(`Fresh purse: ${money(pu.total)}`);
+    openSettings();
+  },
   async 'welcome-reset'() {
     await db.resetWelcome();
     await refresh({ quiet: true });
@@ -1632,11 +1701,24 @@ const FORMS = {
     toast('Quote saved');
   },
   async 'welcome-note'(form) {
-    const note = String(new FormData(form).get('note') || '');
+    const fd = new FormData(form);
+    const note = String(fd.get('note') || '');
+    const word = String(fd.get('word') || '').toUpperCase().replace(/[^A-Z]/g, '');
+    if (word && (word.length < 3 || word.length > 8)) { toast('The puzzle word needs 3 to 8 letters (A to Z only).'); return; }
+    const riddle = String(fd.get('riddle') || '');
     await db.setWelcomeNote(note);
-    S.me.welcome_note = note.trim() || null;
-    const p = S.profiles.find((x) => x.id === S.me.id); if (p) p.welcome_note = S.me.welcome_note;
-    toast('Welcome note saved');
+    await db.setPuzzle(word, riddle);
+    await refresh({ quiet: true });
+    toast('Saved');
+  },
+  async purse(form) {
+    const raw = String(new FormData(form).get('total') || '').trim();
+    const total = raw === '' ? null : Math.round(Number(raw) * 100) / 100;
+    if (total != null && !(total >= 0 && total <= 100000)) { toast("That amount doesn't look right."); return; }
+    await db.setPurse(total);
+    await refresh({ quiet: true });
+    toast(total == null ? 'Purse turned off' : `Purse set to ${money(total)}`);
+    openSettings();
   },
   async surprise(form) {
     const b = bookById(form.dataset.id);

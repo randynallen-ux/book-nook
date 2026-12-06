@@ -51,6 +51,8 @@ async function makeReal() {
     async markWelcomeSeen() { ok(await sb.rpc('mark_welcome_seen')); },
     async setWelcomeNote(t) { ok(await sb.rpc('set_welcome_note', { p_note: t })); },
     async resetWelcome() { ok(await sb.rpc('reset_welcome')); },
+    async setPurse(total, restart = false) { ok(await sb.rpc('set_purse', { p_total: total, p_restart: restart })); },
+    async setPuzzle(word, riddle) { ok(await sb.rpc('set_puzzle', { p_word: word, p_riddle: riddle })); },
     async recaps() { return ok(await sb.from('year_recaps').select('*').order('year', { ascending: false })); },
     async makeRecap() {
       const { data, error } = await sb.functions.invoke('year-recap', { body: {} });
@@ -126,6 +128,8 @@ function makeDemo() {
       books,
       notes: {},
       quotes: [], recaps: [], surprises: [], goal: null, welcomeSeen: null, welcomeNote: 'Merry Christmas! Happy reading. Love, Dad',
+      purseTotal: 200, purseStart: new Date(Date.now() - 864e5).toISOString(), puzzleWord: 'ORDINARY',
+      puzzleRiddle: null,
       requests: [{
         id: uid(), reader_id: KID, book_id: iron.id, format_pref: 'hardcover', isbn13: '9781649374172',
         note: 'Need to know what happens next!!', urgency: 3, status: 'pending', parent_note: null,
@@ -145,7 +149,8 @@ function makeDemo() {
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const extras = (id) => (id === KID
     ? { reading_goal: st.goal ?? null, welcome_seen_at: st.welcomeSeen ?? null }
-    : { welcome_note: st.welcomeNote ?? null });
+    : { welcome_note: st.welcomeNote ?? null, purse_total: st.purseTotal ?? null, purse_start: st.purseStart ?? null,
+      puzzle_word: st.puzzleWord ?? null, puzzle_riddle: st.puzzleRiddle ?? null });
   const ensure = () => { st.quotes ||= []; st.recaps ||= []; st.surprises ||= []; };
   let loggedIn = sessionStorage.getItem(KEY + '-in') === '1';
 
@@ -198,6 +203,15 @@ function makeDemo() {
     async markWelcomeSeen() { st.welcomeSeen = st.welcomeSeen || now(); changed(); },
     async setWelcomeNote(t) { st.welcomeNote = String(t || '').trim() || null; changed(); },
     async resetWelcome() { st.welcomeSeen = null; changed(); },
+    async setPurse(total, restart = false) {
+      st.purseTotal = total;
+      st.purseStart = total == null ? null : (restart || !st.purseStart ? now() : st.purseStart); changed();
+    },
+    async setPuzzle(word, riddle) {
+      const w = String(word || '').toUpperCase().replace(/[^A-Z]/g, '');
+      if (w && (w.length < 3 || w.length > 8)) throw new Error('bad_word');
+      st.puzzleWord = w || null; st.puzzleRiddle = String(riddle || '').trim() || null; changed();
+    },
     async recaps() { ensure(); return clone(st.recaps); },
     async makeRecap() {
       ensure();

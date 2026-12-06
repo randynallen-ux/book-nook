@@ -490,3 +490,14 @@ input:focus, textarea:focus { outline: none; border-color: var(--gold); box-shad
 .radio-pill input { accent-color: var(--accent); }
 
 @media (prefers-reduced-motion: reduce) { .bar span { transition: none; } }
+
+/* ---------- book purse ---------- */
+.purse-card { display: flex; gap: 14px; align-items: center; margin: 0 0 18px; padding: 14px 16px; border-radius: var(--radius);
+  background: var(--surface); box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--gold-soft), var(--shadow); border: 1px solid var(--line); }
+.purse-icon { flex: none; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; color: #f3d79a;
+  background: radial-gradient(circle at 38% 32%, #b2475f, #5e1328 75%); box-shadow: 0 0 0 2px var(--gold-soft), 0 6px 14px -6px rgba(94, 19, 40, .7); }
+.purse-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.purse-text p { margin: 0; }
+.purse-text strong { font-family: var(--display); font-size: 1.7rem; font-weight: 700; color: var(--accent); line-height: 1; }
+.purse-line { display: flex; align-items: center; gap: 6px; margin: 0; }
+.purse-line .ic { color: var(--gold); }
