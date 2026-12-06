@@ -76,14 +76,21 @@ const raw = {
     const wl = ctx.createOscillator(), wg = ctx.createGain(); wl.frequency.value = 0.09; wg.gain.value = 260;
     wl.connect(wg).connect(bp.frequency);
     n.connect(bp).connect(ng).connect(g); n.start(); wl.start(); nodes.push(n, wl);
-    g.gain.setTargetAtTime(mood === 'tense' ? 0.55 : 0.45, t, 1.2);
-    bed = { g, nodes };
+    const level = mood === 'tense' ? 0.55 : 0.45;
+    g.gain.setTargetAtTime(level, t, 1.2);
+    bed = { g, nodes, level };
   },
   stopBed(fade = 1) {
     if (!bed || !ctx) return;
     const old = bed; bed = null;
     old.g.gain.setTargetAtTime(0.0001, ctx.currentTime, fade / 3);
     setTimeout(() => old.nodes.forEach((x) => { try { x.stop(); } catch { /* done */ } }), fade * 1000 + 500);
+  },
+
+  // Lower the music while the narrator speaks.
+  duck(on) {
+    if (!bed || !ctx) return;
+    bed.g.gain.setTargetAtTime(on ? bed.level * 0.35 : bed.level, ctx.currentTime, 0.25);
   },
 
   heartbeat(on, bpm = 92) {

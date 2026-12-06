@@ -3,6 +3,7 @@
 // (Loot Alley, Plummet Mount, the maze in the Bowl), then Father's letter and the book purse.
 // Everything is drawn and synthesized in code: no images or audio files.
 import { sfx } from './intro-audio.js';
+import { NARR } from './narration.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -303,7 +304,7 @@ export function playIntro({ name = 'there', from = 'Father', note = '', word, ri
     soundBtn.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/>${sfx.muted ? '<path d="m16 9.5 5 5M21 9.5l-5 5"/>' : '<path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>'}</svg>`;
   };
   paintSound();
-  soundBtn.addEventListener('click', () => { sfx.unlock(); sfx.setMuted(!sfx.muted); paintSound(); });
+  soundBtn.addEventListener('click', () => { sfx.unlock(); sfx.setMuted(!sfx.muted); paintSound(); if (sfx.muted) hush(); });
   const gem = (n, on = true) => chest.querySelector(`.gem${n}`).classList.toggle('lit', on);
   const gems = (n) => [1, 2, 3].forEach((i) => gem(i, i <= n));
   const chestMode = (m) => { root.dataset.chest = m; };
@@ -311,7 +312,27 @@ export function playIntro({ name = 'there', from = 'Father', note = '', word, ri
   let run = 0;
   const alive = (id) => id === run && root.isConnected;
 
+  // The narrator (Ryan). Every scene change cuts him off; mute silences him.
+  let voiceNow = null;
+  function hush() { if (voiceNow) { voiceNow.pause(); voiceNow = null; sfx.duck(false); } }
+  function narrate(key) {
+    hush();
+    if (sfx.muted || !NARR[key]) return Promise.resolve();
+    const a = new Audio(`./narration/${key}.mp3`);
+    voiceNow = a;
+    sfx.duck(true);
+    return new Promise((res) => {
+      const done = () => { if (voiceNow === a) { voiceNow = null; sfx.duck(false); } res(); };
+      a.onended = done; a.onerror = done;
+      a.play().catch(done);
+    });
+  }
+  const paras = (key) => NARR[key].p.map((t) => `<p>${esc(t)}</p>`).join('');
+  // Warm the cache so lines start right away on a phone.
+  if (!sfx.muted) Object.keys(NARR).forEach((k) => fetch(`./narration/${k}.mp3`).catch(() => {}));
+
   async function show(html) {
+    hush();
     stage.classList.add('out');
     await wait(reduced() ? 0 : 280);
     stage.innerHTML = html;
@@ -338,31 +359,30 @@ export function playIntro({ name = 'there', from = 'Father', note = '', word, ri
   /* 1. Cold open in the Loot. */
   async function coldOpen(id) {
     chestMode('hide');
-    const lines = [
-      'Loot Alley. Long past midnight.',
-      'Someone has left a chest in the shadows, with your name burned into the lid.',
-      'It carries the seal of the crown of Ilya. No Elite power will open it. Not a Phaser slipping through the wood. Not a Wielder borrowing every power in the street.',
-      'Only an Ordinary can. Someone who sees what others miss, and climbs where others fall.',
-    ];
+    const lines = ['open1', 'open2', 'open3', 'open4'];
     await show(`<div class="intro-tale" aria-live="polite"></div><button class="intro-btn ghost intro-next" data-go hidden>Go to the chest</button>`);
     const tale = stage.querySelector('.intro-tale');
     const btn = stage.querySelector('[data-go]');
     let hurry = false;
     root.addEventListener('pointerdown', () => { hurry = true; }, { once: true });
-    for (const line of lines) {
+    for (const key of lines) {
       if (!alive(id)) return false;
-      tale.insertAdjacentHTML('beforeend', `<p class="intro-line">${line}</p>`);
+      const line = NARR[key].p[0];
+      tale.insertAdjacentHTML('beforeend', `<p class="intro-line">${esc(line)}</p>`);
       sfx.tick();
-      await wait(hurry || reduced() ? 500 : Math.max(2200, line.length * 48));
+      const voiced = narrate(key);
+      if (hurry || reduced()) await wait(500);
+      else if (sfx.muted) await wait(Math.max(2200, line.length * 48));
+      else { await Promise.race([voiced, wait(20000)]); await wait(700); }
     }
     btn.hidden = false; btn.focus();
     await tap('[data-go]');
     if (!alive(id)) return false;
     chestMode('big'); sfx.whoosh();
     await show(`${heading('By order of the crown', `The Trials of ${esc(name)}`)}
-      <p>Three seals hold the lid shut. Three trials will break them: Loot Alley, Plummet Mount, and the maze in the Bowl.</p>
-      <p>Paedyn survived the Purging Trials with nothing but her wits. So can you.</p>
+      ${paras('trials')}
       <button class="intro-btn" data-go>Enter the Trials</button>`);
+    narrate('trials');
     await tap('[data-go]');
     return alive(id);
   }
@@ -371,9 +391,9 @@ export function playIntro({ name = 'there', from = 'Father', note = '', word, ri
   async function sight(id) {
     chestMode('small'); gems(0);
     await show(`${heading('The first trial · Loot Alley', 'Read them')}
-      <p>From the time she was five, Paedyn's father taught her to notice everything: a tan line, a faded ring, sand on a boot. It's how an Ordinary passed for a Psychic right under the Enforcer's nose.</p>
-      <p>A stranger lingers by the barrels. You have seconds before they notice you staring.</p>
+      ${paras('sightIntro')}
       <button class="intro-btn" data-go>Look</button>`);
+    narrate('sightIntro');
     await tap('[data-go]');
     for (let round = 1; alive(id); round++) {
       const t = newStranger();
@@ -406,15 +426,16 @@ export function playIntro({ name = 'there', from = 'Father', note = '', word, ri
       if (right >= 2) {
         gem(1); sfx.chime(); buzz([30, 50, 90]);
         await show(`${heading(`${right} of 3 · The first seal breaks`, 'Not a power in sight')}
-          <p>And still the crowd swears you read minds. Somewhere above them, a prince with stormy gray eyes reaches for your power and finds nothing at all.</p>
-          <p>He's starting to wonder.</p>
+          ${paras('sightPass')}
           <button class="intro-btn" data-go>On to Plummet Mount</button>`);
+        narrate('sightPass');
         await tap('[data-go]');
         return alive(id);
       }
       await show(`${heading(`${right} of 3`, 'They felt you staring')}
-        <p>Even Paedyn had to talk her way out of a bad read. Another stranger is coming. Look closer this time.</p>
+        ${paras('sightFail')}
         <button class="intro-btn" data-go>Try again</button>`);
+      narrate('sightFail');
       await tap('[data-go]');
     }
     return false;
@@ -441,9 +462,9 @@ export function playIntro({ name = 'there', from = 'Father', note = '', word, ri
     chestMode('small'); gems(1);
     sfx.bed('tense');
     await show(`${heading('The second trial · Plummet Mount', 'Take the flag')}
-      <p>One flag waits at the summit, and Blair Archer wants it every bit as badly as you do.</p>
-      <p>Prove you know Ilya better than any Elite. Every right answer is a handhold. Every wrong one, you slip.</p>
+      ${paras('mountIntro')}
       <button class="intro-btn" data-go>Climb</button>`);
+    narrate('mountIntro');
     await tap('[data-go]');
     for (let attempt = 0; alive(id); attempt++) {
       const won = await climb(id, 11000 + attempt * 5000);
@@ -451,15 +472,16 @@ export function playIntro({ name = 'there', from = 'Father', note = '', word, ri
       if (won) {
         gem(2); sfx.chime(); buzz([30, 50, 90]);
         await show(`${heading('The second seal breaks', 'The flag is yours')}
-          <p>Just like Paedyn on Plummet Mount. Somewhere below the summit, a certain Enforcer is trying very hard not to smile.</p>
-          <p>The dimples give him away.</p>
+          ${paras('mountWin')}
           <button class="intro-btn" data-go>Into the Bowl</button>`);
+        narrate('mountWin');
         await tap('[data-go]');
         return alive(id);
       }
       await show(`${heading('So close', 'Blair got there first')}
-        <p>Telekinesis is cheating, if you ask anyone from the Loot. Catch your breath and climb again.</p>
+        ${paras('mountLose')}
         <button class="intro-btn" data-go>Climb again</button>`);
+      narrate('mountLose');
       await tap('[data-go]');
     }
     return false;
@@ -527,9 +549,9 @@ export function playIntro({ name = 'there', from = 'Father', note = '', word, ri
     };
     sfx.bed('night');
     await show(`${heading('The final trial · The Bowl', 'The maze')}
-      <p>The crowd roars from the stands as the hedges shift and close behind you. Left, right, left again, until the walls finally open onto the heart of the maze.</p>
-      <p>There's no prisoner waiting at the center this time. Only a lock of runes, and one last riddle.</p>
+      ${paras('mazeIntro')}
       <button class="intro-btn" data-go>Step into the center</button>`);
+    narrate('mazeIntro');
     await tap('[data-go]');
     if (!alive(id)) return false;
     await show(`<div class="intro-hedge">
@@ -625,9 +647,9 @@ export function playIntro({ name = 'there', from = 'Father', note = '', word, ri
     await wait(reduced() ? 100 : 1400);
     if (!alive(id)) return false;
     await show(`${heading('Three trials · Three seals', `Well done, ${esc(name)}`)}
-      <p>No Elite power opened this chest. You did.</p>
-      <p>${note ? 'Inside, on a bed of gold, a letter waits, in handwriting you know better than any prince\'s.' : 'Inside, the chest is full of gold.'}</p>
+      ${paras(note ? 'unlockNote' : 'unlockPlain')}
       <button class="intro-btn" data-go>${note ? 'Read the letter' : 'Look inside'}</button>`);
+    narrate(note ? 'unlockNote' : 'unlockPlain');
     await tap('[data-go]');
     return alive(id);
   }
@@ -686,6 +708,7 @@ export function playIntro({ name = 'there', from = 'Father', note = '', word, ri
     if (closed) return; closed = true;
     run++;
     stopSky();
+    hush();
     sfx.stopAll();
     root.classList.add('leaving');
     document.documentElement.classList.remove('intro-open');
