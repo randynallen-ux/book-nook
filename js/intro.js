@@ -273,7 +273,7 @@ function mountainSVG() {
 
 /* ------------------------------ the scenes ------------------------------ */
 
-export function playIntro({ name = 'there', from = 'Father', note = '', word, riddle, purse = null, holidays = false, preview = false, onDone = () => {} }) {
+export function playIntro({ name = 'there', from = 'Father', note = '', word, riddle, purse = null, holidays = false, preview = false, barLabel = 'Preview', onDone = () => {} }) {
   const answer = String(word || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 8);
   const WORD = answer.length >= 3 ? answer : DEFAULT_WORD;
   const RIDDLE = (riddle && riddle.trim()) || (WORD === DEFAULT_WORD ? DEFAULT_RIDDLE
@@ -288,7 +288,7 @@ export function playIntro({ name = 'there', from = 'Father', note = '', word, ri
   root.setAttribute('aria-label', `A gift for ${name}`);
   root.innerHTML = `<canvas class="intro-sky" aria-hidden="true"></canvas>
     <button type="button" class="intro-sound" data-i="sound" aria-pressed="${!sfx.muted}"></button>
-    ${preview ? `<div class="intro-preview"><span>Preview</span><button type="button" data-i="skip">Next ›</button><button type="button" data-i="close">Close</button></div>` : ''}
+    ${preview ? `<div class="intro-preview"><span>${esc(barLabel)}</span><button type="button" data-i="skip">Next ›</button><button type="button" data-i="close">Close</button></div>` : ''}
     <div class="intro-inner"><div class="intro-chest">${chestSVG()}</div><div class="intro-stage"></div></div>`;
   document.body.appendChild(root);
   document.documentElement.classList.add('intro-open');

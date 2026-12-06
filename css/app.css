@@ -501,3 +501,4 @@ input:focus, textarea:focus { outline: none; border-color: var(--gold); box-shad
 .purse-text strong { font-family: var(--display); font-size: 1.7rem; font-weight: 700; color: var(--accent); line-height: 1; }
 .purse-line { display: flex; align-items: center; gap: 6px; margin: 0; }
 .purse-line .ic { color: var(--gold); }
+.badge-card .btn { margin-top: 6px; }

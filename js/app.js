@@ -190,6 +190,7 @@ const ICON = {
   door: '<path d="M6 21V5.5A2.5 2.5 0 0 1 8.5 3h7A2.5 2.5 0 0 1 18 5.5V21M3.5 21h17"/><circle cx="14.6" cy="12.5" r=".6" fill="currentColor"/>',
   gift: '<path d="M4.5 10.5h15V20h-15zM3.5 7.5h17v3h-17zM12 7.5V20"/><path d="M12 7.5C10.3 4 6.8 4.3 7.2 6.4c.2 1 4.8 1.1 4.8 1.1zm0 0c1.7-3.5 5.2-3.2 4.8-1.1-.2 1-4.8 1.1-4.8 1.1z"/>',
   moon: '<path d="M19.5 14.6A7.9 7.9 0 1 1 9.4 4.5a6.3 6.3 0 0 0 10.1 10.1z"/><path d="M17 3.5v3M15.5 5h3"/>',
+  flag: '<path d="M5.5 21V3.5"/><path d="M5.5 4.5h12.5l-2.8 4 2.8 4H5.5"/><path d="M3.5 21h4"/>',
   purse: '<path d="M8.6 7.5 6.8 4h10.4l-1.8 3.5"/><path d="M8.6 7.5h6.8c3.5 2.4 5.6 5.6 5.1 8.8-.5 2.8-3.4 4.2-8.5 4.2s-8-1.4-8.5-4.2c-.5-3.2 1.6-6.4 5.1-8.8z"/><path d="M12 11.3v6M14 12.4c-.6-.7-3.8-1-3.8.8 0 1.9 3.8 1 3.8 2.9 0 1.7-3.1 1.6-4 .7"/>',
   barcode: '<path d="M4 5.5v13M6.5 5.5v13M9.5 5.5v13M12 5.5v13M15 5.5v13M17.5 5.5v13M20 5.5v13"/>',
 };
@@ -382,6 +383,7 @@ function openGoal() {
 
 // Badges: computed from her books, so they can't be faked or lost.
 const BADGES = [
+  ['trials', 'flag', 'Survived the Trials', 'Broke all three seals on the chest', (c) => c.trials],
   ['first', 'book', 'First Chapter', 'Finish your first book', (c) => c.read >= 1],
   ['five', 'star', 'Apprentice', 'Finish 5 books', (c) => c.read >= 5],
   ['ten', 'flame', 'Kindled', 'Finish 10 books', (c) => c.read >= 10],
@@ -416,6 +418,7 @@ function badgeCtx() {
     series: Math.max(0, ...Object.values(perSeries)),
     goal: !!goal && finishedIn(thisYear()).length >= goal,
     arrived: S.requests.filter((r) => r.status === 'arrived').length,
+    trials: !!S.me?.welcome_seen_at,
   };
 }
 function earnedBadges() {
@@ -440,7 +443,8 @@ function openBadges() {
   openSheet(`<h2 tabindex="-1">My badges <span class="count">${got.size}/${BADGES.length}</span></h2>
     <ul class="badges">${BADGES.map(([id, ic, name, desc]) => `<li class="badge-card ${got.has(id) ? 'earned' : 'locked'}">
       <span class="badge-icon">${icon(ic, 30)}</span><strong>${esc(name)}</strong><span class="small">${esc(desc)}</span>
-      <span class="sr-only">${got.has(id) ? 'Earned' : 'Not yet'}</span></li>`).join('')}</ul>
+      <span class="sr-only">${got.has(id) ? 'Earned' : 'Not yet'}</span>
+      ${id === 'trials' && got.has(id) ? '<button class="btn small ghost" data-act="replay-trials">Replay</button>' : ''}</li>`).join('')}</ul>
     ${pastRecaps()}`, { label: 'Badges' });
 }
 
@@ -574,16 +578,18 @@ function purseCard() {
 }
 
 // The Christmas opening: plays once, the first time she opens Book Nook.
-function playOpening(preview = false) {
+function playOpening(preview = false, replay = false) {
   const reader = S.profiles.find((p) => p.role === 'reader');
   const parent = S.profiles.find((p) => p.role === 'parent');
   const pu = purse();
   playIntro({
     name: reader?.display_name || 'there', from: P(), note: parent?.welcome_note || '',
     word: parent?.puzzle_word, riddle: parent?.puzzle_riddle,
-    purse: pu ? { total: pu.total } : null, holidays: isHolidays(), preview,
+    purse: pu ? { total: pu.total } : null, holidays: isHolidays(), preview: preview || replay,
+    barLabel: replay ? 'Replay' : 'Preview',
     onDone: (completed) => {
-      if (!preview) markWelcome();
+      if (replay) return;
+      if (!preview) { markWelcome(); checkBadges(); }
       if (completed) showWelcome(preview, true);
     },
   });
@@ -1323,6 +1329,7 @@ function openSettings() {
 
   openSheet(`<h2 tabindex="-1">Settings</h2>
     <p>Signed in as <strong>${esc(S.me.display_name)}</strong>${isParent() ? ' (parent)' : ''}.</p>
+    ${!isParent() && S.me.welcome_seen_at ? `<section class="group"><h3>The Trials</h3><p class="muted small">Open the chest again: the Loot, the mountain, the maze, and ${esc(P())}'s letter.</p><button class="btn" data-act="replay-trials">${icon('flag', 18)} Replay the Trials</button></section>` : ''}
     <section class="group"><h3>Notifications</h3>${push}</section>
     <section class="group"><h3>Home screen</h3>
       ${standalone ? '<p>Installed ✓</p>' : S.installPrompt ? '<button class="btn" data-act="install">Install Book Nook</button>' : '<p class="muted">In Chrome, tap ⋮ → <strong>Add to Home screen</strong> (or <strong>Install app</strong>). On iPhone Safari: Share → <strong>Add to Home Screen</strong>.</p>'}
@@ -1498,6 +1505,7 @@ const ACTIONS = {
   },
   'welcome-done': async () => { markWelcome(); await closeSheet(); },
   async 'welcome-preview'() { await closeSheet(); playOpening(true); },
+  async 'replay-trials'() { await closeSheet(); playOpening(false, true); },
   async 'purse-restart'() {
     const pu = purse();
     if (!pu) return;
