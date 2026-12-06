@@ -1,9 +1,10 @@
 // Book Nook service worker: offline shell, push notifications.
-const CACHE = 'booknook-v6';
+const CACHE = 'booknook-v7';
 const SHELL = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/books.js', './js/data.js', './js/scanner.js', './js/push.js', './js/config.js',
   './icons/icon-192.png', './icons/badge-96.png',
+  './fonts/cinzel.woff2', './fonts/cormorant.woff2', './fonts/cormorant-italic.woff2', './fonts/alegreya.woff2', './fonts/alegreya-italic.woff2',
 ];
 
 self.addEventListener('install', (e) => {

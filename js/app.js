@@ -165,24 +165,51 @@ window.addEventListener('popstate', () => { if (sheet.open && !history.state?.sh
 
 /* ============================ icons ============================ */
 
+// Line icons drawn for Book Nook (24x24, stroked), used instead of emoji.
 const ICON = {
-  books: '<path d="M4 4h3v16H4zM9 4h3v16H9zM14.2 4.6l2.9-.8 3.7 15.5-2.9.8z"/>',
-  heart: '<path d="M12 21s-7.5-4.6-9.4-9.3C1.3 8.3 3.4 5 6.8 5c2 0 3.4 1.1 4.2 2.4h2C13.8 6.1 15.2 5 17.2 5c3.4 0 5.5 3.3 4.2 6.7C19.5 16.4 12 21 12 21z"/>',
-  box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4zm9 2l6.6-2.9L12 3.2 5.4 6.1zm-7 1.3v6.1l6 2.7v-6.1zm8 8.8l6-2.7v-6.1l-6 2.7z"/>',
-  plus: '<path d="M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z"/>',
-  inbox: '<path d="M4 4h16l2 9v7H2v-7zm1.6 2-1.5 7H9a3 3 0 0 0 6 0h4.9l-1.5-7z"/>',
+  books: '<rect x="3.5" y="4" width="4.2" height="16" rx=".6"/><rect x="8.7" y="6" width="4.2" height="14" rx=".6"/><path d="m14.4 6.9 3.6-1 3.4 13.6-3.6 1z"/><path d="M3.5 7.5h4.2M8.7 9.2h4.2M3.5 16.5h4.2"/>',
+  heart: '<path d="M12 20s-7-4.4-8.6-8.6C2.2 8.3 4.1 5.5 7 5.5c1.9 0 3.2 1 5 3 1.8-2 3.1-3 5-3 2.9 0 4.8 2.8 3.6 5.9C19 15.6 12 20 12 20z"/>',
+  letter: '<path d="M3 6.5h18v11.5H3z"/><path d="m3 6.5 9 7 9-7"/><circle cx="12" cy="14" r="2.3" fill="currentColor"/>',
+  quill: '<path d="M20.5 3.5C13.8 4 9.2 8.4 7.6 14.8L6 21"/><path d="M20.5 3.5c-.3 5.6-3.6 9.6-9.2 11"/><path d="M8.7 11.6c2 .1 3.6.7 4.8 1.6"/><path d="M11.3 8.4c1.6.1 3 .6 4 1.3"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.6"/><path d="M12 2.5v2.9M12 18.6v2.9M2.5 12h2.9M18.6 12h2.9M5.3 5.3l2 2M16.7 16.7l2 2M5.3 18.7l2-2M16.7 7.3l2-2"/>',
+  book: '<path d="M2.8 6c3.1-1.2 6.2-1 9.2 1.1C15 5 18.1 4.8 21.2 6v12.2c-3.1-1.2-6.2-1-9.2 1.1-3-2.1-6.1-2.3-9.2-1.1z"/><path d="M12 7.1v12.2"/>',
+  star: '<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>',
+  flame: '<path d="M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.6 2.7-5.5 3.6-9.3 2.3 1.6 3 3.6 2.9 5.4 1-.6 1.8-1.8 2-3.3 2.4 1.9 4.5 4.3 4.5 7.3 0 3.5-2.6 6.1-6.5 6.1z"/><path d="M12 21c-1.6 0-2.7-1.1-2.7-2.6 0-1.7 1.5-2.6 2.2-4.4 1.6 1.2 3.2 2.5 3.2 4.4 0 1.5-1.1 2.6-2.7 2.6z"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><path d="M12 7.6c1.3 1.3 1.3 7.5 0 8.8-1.3-1.3-1.3-7.5 0-8.8z" fill="currentColor"/>',
+  crown: '<path d="m3.6 17.5-.8-9.7 5.1 4.1L12 5.3l4.1 6.6 5.1-4.1-.8 9.7z"/><path d="M4 20.5h16"/><circle cx="12" cy="14.6" r="1.1" fill="currentColor"/>',
+  tower: '<path d="M6 21V8.5L4.5 7V3.5h3V5h2V3.5h5V5h2V3.5h3V7L18 8.5V21z"/><path d="M10 21v-4a2 2 0 0 1 4 0v4M11 10h2"/>',
+  rings: '<circle cx="9" cy="12" r="5.2"/><circle cx="15" cy="12" r="5.2"/>',
+  arrow: '<circle cx="10.5" cy="13.5" r="7.2"/><circle cx="10.5" cy="13.5" r="3.3"/><path d="M10.5 13.5 20 4M16.6 4H20v3.4"/>',
+  chest: '<path d="M3.5 10.5h17v9.5h-17z"/><path d="M3.5 10.5C3.5 7.2 6 5 9 5h6c3 0 5.5 2.2 5.5 5.5"/><path d="M3.5 13.8H11M13 13.8h7.5"/><rect x="11" y="12.3" width="2" height="3.2" rx=".4"/>',
+  bookmark: '<path d="M6.5 3.5h11v17.2L12 16.4l-5.5 4.3z"/><path d="M9.5 8h5"/>',
+  quote: '<path d="M10 6.5C7 7.6 5.3 10 5.3 13.3v4.2H10V13H7.3M18.7 6.5c-3 1.1-4.7 3.5-4.7 6.8v4.2h4.7V13H16"/>',
+  frame: '<rect x="3.5" y="5" width="17" height="14" rx="1"/><path d="m6.5 16 4-5 3 3.5 2-2 2.5 3.5"/><circle cx="15.5" cy="9" r="1.3"/>',
+  door: '<path d="M6 21V5.5A2.5 2.5 0 0 1 8.5 3h7A2.5 2.5 0 0 1 18 5.5V21M3.5 21h17"/><circle cx="14.6" cy="12.5" r=".6" fill="currentColor"/>',
+  gift: '<path d="M4.5 10.5h15V20h-15zM3.5 7.5h17v3h-17zM12 7.5V20"/><path d="M12 7.5C10.3 4 6.8 4.3 7.2 6.4c.2 1 4.8 1.1 4.8 1.1zm0 0c1.7-3.5 5.2-3.2 4.8-1.1-.2 1-4.8 1.1-4.8 1.1z"/>',
+  moon: '<path d="M19.5 14.6A7.9 7.9 0 1 1 9.4 4.5a6.3 6.3 0 0 0 10.1 10.1z"/><path d="M17 3.5v3M15.5 5h3"/>',
+  barcode: '<path d="M4 5.5v13M6.5 5.5v13M9.5 5.5v13M12 5.5v13M15 5.5v13M17.5 5.5v13M20 5.5v13"/>',
 };
-const icon = (n) => `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="currentColor">${ICON[n]}</svg>`;
+const icon = (n, size = 24) => `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
+// The Book Nook crest: a crescent moon over an open book, with stars.
+const crest = (size = 64) => `<svg class="crest" viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true">
+  <defs><linearGradient id="foil" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6e2a8"/><stop offset=".5" stop-color="#c99a4b"/><stop offset="1" stop-color="#8a6326"/></linearGradient></defs>
+  <g fill="none" stroke="url(#foil)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M38.5 7.5a13 13 0 1 0 12.8 18.6 10.4 10.4 0 1 1-12.8-18.6z" fill="url(#foil)" stroke="none"/>
+    <path d="M7 43c8.5-4.2 17-3.9 25 1.3 8-5.2 16.5-5.5 25-1.3v13c-8.5-4.2-17-3.9-25 1.3-8-5.2-16.5-5.5-25-1.3z"/>
+    <path d="M32 44.3v13M12 47.6c4.6-1.6 9.4-1.3 14 .9M38 48.5c4.6-2.2 9.4-2.5 14-.9"/>
+  </g>
+  <g fill="url(#foil)"><path d="M14 14q0 4 4 4-4 0-4 4 0-4-4-4 4 0 4-4z"/><path d="M24 5q0 2.6 2.6 2.6Q24 7.6 24 10.2q0-2.6-2.6-2.6Q24 7.6 24 5z"/><path d="M54 33q0 2.6 2.6 2.6-2.6 0-2.6 2.6 0-2.6-2.6-2.6 2.6 0 2.6-2.6z"/></g>
+</svg>`;
 
 /* ============================ tabs & routing ============================ */
 
 function tabsFor() {
   if (isParent()) {
     const pending = S.requests.filter((r) => r.status === 'pending').length;
-    return [['review', 'Requests', 'inbox', pending], ['herbooks', `${R()}'s books`, 'books', 0]];
+    return [['review', 'Requests', 'letter', pending], ['herbooks', `${R()}'s books`, 'books', 0]];
   }
   const news = S.requests.filter((r) => ['approved', 'ordered'].includes(r.status)).length;
-  return [['library', 'My Books', 'books', 0], ['wishlist', 'Wishlist', 'heart', 0], ['requests', 'Asks', 'box', news], ['add', 'Add', 'plus', 0]];
+  return [['library', 'My Books', 'books', 0], ['wishlist', 'Wishlist', 'heart', 0], ['requests', 'Asks', 'letter', news], ['add', 'Add', 'quill', 0]];
 }
 const defaultTab = () => (isParent() ? 'review' : 'library');
 
@@ -323,7 +350,7 @@ function goalCard() {
   const n = finishedIn(y).length;
   const goal = S.me?.reading_goal;
   const earned = earnedBadges().length;
-  const badgeBtn = `<button class="btn small ghost" data-act="badges">🏅 Badges <span class="chip-n">${earned}/${BADGES.length}</span></button>`;
+  const badgeBtn = `<button class="btn small ghost" data-act="badges">${icon('crown', 18)} Badges <span class="chip-n">${earned}/${BADGES.length}</span></button>`;
   if (!goal) {
     return `<div class="goal"><div class="goal-text"><strong>${n ? `${plural(n, 'book')} finished in ${y}` : `Your ${y} reading`}</strong>
       <button class="linkish small" data-act="goal">Set a reading goal</button></div>${badgeBtn}</div>`;
@@ -351,21 +378,21 @@ function openGoal() {
 
 // Badges: computed from her books, so they can't be faked or lost.
 const BADGES = [
-  ['first', '📖', 'First chapter', 'Finish your first book', (c) => c.read >= 1],
-  ['five', '🌟', 'High five', 'Finish 5 books', (c) => c.read >= 5],
-  ['ten', '🔥', 'On fire', 'Finish 10 books', (c) => c.read >= 10],
-  ['twentyfive', '🏆', 'Bookworm', 'Finish 25 books', (c) => c.read >= 25],
-  ['fifty', '👑', 'Reading royalty', 'Finish 50 books', (c) => c.read >= 50],
-  ['big', '🧱', 'Doorstopper', 'Finish a book with 500+ pages', (c) => c.big],
-  ['series', '🔗', 'Series binge', 'Finish 3 books in one series', (c) => c.series >= 3],
-  ['goal', '🎯', 'Goal crusher', "Reach this year's reading goal", (c) => c.goal],
-  ['shelf', '📚', 'Shelf builder', 'Own 25 books', (c) => c.own >= 25],
-  ['critic', '⭐', 'Critic', 'Rate 10 books', (c) => c.rated >= 10],
-  ['tropes', '🏷️', 'Trope expert', 'Tag books with 8 different tropes', (c) => c.tags >= 8],
-  ['quotes', '💬', 'Quote keeper', 'Save 10 favorite quotes', (c) => c.quotes >= 10],
-  ['art', '🎨', 'Art collector', 'Collect 10 book pictures', (c) => c.art >= 10],
-  ['dnf', '🚪', 'Life is short', "Put down a book that wasn't for you", (c) => c.dnf],
-  ['delivery', '📦', 'Special delivery', 'Get 5 books you asked for', (c) => c.arrived >= 5],
+  ['first', 'book', 'First Chapter', 'Finish your first book', (c) => c.read >= 1],
+  ['five', 'star', 'Apprentice', 'Finish 5 books', (c) => c.read >= 5],
+  ['ten', 'flame', 'Kindled', 'Finish 10 books', (c) => c.read >= 10],
+  ['twentyfive', 'eye', 'Bookdragon', 'Finish 25 books', (c) => c.read >= 25],
+  ['fifty', 'crown', 'Crowned', 'Finish 50 books', (c) => c.read >= 50],
+  ['big', 'tower', 'Doorstopper', 'Finish a book with 500+ pages', (c) => c.big],
+  ['series', 'rings', 'Saga Sworn', 'Finish 3 books in one series', (c) => c.series >= 3],
+  ['goal', 'arrow', 'Oath Kept', "Reach this year's reading goal", (c) => c.goal],
+  ['shelf', 'chest', "Dragon's Hoard", 'Own 25 books', (c) => c.own >= 25],
+  ['critic', 'quill', 'The Critic', 'Rate 10 books', (c) => c.rated >= 10],
+  ['tropes', 'bookmark', 'Trope Scholar', 'Tag books with 8 different tropes', (c) => c.tags >= 8],
+  ['quotes', 'quote', 'Silver Tongue', 'Save 10 favorite quotes', (c) => c.quotes >= 10],
+  ['art', 'frame', 'Patron of the Arts', 'Collect 10 book pictures', (c) => c.art >= 10],
+  ['dnf', 'door', 'Not My Kingdom', "Put down a book that wasn't for you", (c) => c.dnf],
+  ['delivery', 'letter', 'Royal Courier', 'Get 5 books you asked for', (c) => c.arrived >= 5],
 ];
 function badgeCtx() {
   const read = S.books.filter((b) => b.reading_status === 'read');
@@ -402,13 +429,13 @@ function checkBadges() {
   if (seen === null) return;
   const prev = new Set(JSON.parse(seen));
   const fresh = BADGES.filter((b) => now.includes(b[0]) && !prev.has(b[0]));
-  if (fresh.length) setTimeout(() => toast(`New badge: ${fresh.map((b) => `${b[1]} ${b[2]}`).join(', ')}!`), 600);
+  if (fresh.length) setTimeout(() => toast(`Badge earned: ${fresh.map((b) => b[2]).join(', ')}`), 600);
 }
 function openBadges() {
   const got = new Set(earnedBadges());
   openSheet(`<h2 tabindex="-1">My badges <span class="count">${got.size}/${BADGES.length}</span></h2>
     <ul class="badges">${BADGES.map(([id, ic, name, desc]) => `<li class="badge-card ${got.has(id) ? 'earned' : 'locked'}">
-      <span class="badge-icon" aria-hidden="true">${ic}</span><strong>${esc(name)}</strong><span class="small">${esc(desc)}</span>
+      <span class="badge-icon">${icon(ic, 30)}</span><strong>${esc(name)}</strong><span class="small">${esc(desc)}</span>
       <span class="sr-only">${got.has(id) ? 'Earned' : 'Not yet'}</span></li>`).join('')}</ul>
     ${pastRecaps()}`, { label: 'Badges' });
 }
@@ -471,7 +498,7 @@ function recapBanner() {
   if (!y) return '';
   const have = S.recaps.some((r) => r.year === y);
   if (!have && !finishedIn(y).length) return '';
-  return `<button class="recap-banner" data-act="recap" data-year="${y}"><span aria-hidden="true">✨</span> <span><strong>Your ${y} in books</strong><br><span class="small">${have ? 'Open your recap' : 'Your year-end recap is ready to make'}</span></span></button>`;
+  return `<button class="recap-banner" data-act="recap" data-year="${y}">${icon('moon', 30)} <span><strong>Your ${y} in books</strong><br><span class="small">${have ? 'Open your recap' : 'Your year, written up. Tap to open.'}</span></span></button>`;
 }
 function pastRecaps() {
   const list = S.recaps.filter((r) => r.year !== recapWindowYear());
@@ -522,17 +549,17 @@ function showWelcome(preview = false) {
   const name = reader?.display_name || 'there';
   const waiting = S.art.some((a) => a.status === 'ready' && !a.book_id);
   openSheet(`<div class="welcome">
-    <div class="welcome-art" aria-hidden="true">${isHolidays() ? '🎄📚' : '📚'}</div>
+    <div class="welcome-art">${crest(88)}</div>
     <h2 tabindex="-1">${isHolidays() ? `Merry Christmas, ${esc(name)}!` : `Welcome, ${esc(name)}!`}</h2>
     <p>Book Nook is all yours: a place for your books, your wishlist, and a quick way to ask ${esc(P())} for the next one.</p>
     ${note ? `<blockquote class="note-from welcome-note">${esc(note).replace(/\n/g, '<br>')}<br><span class="small">— ${esc(P())}</span></blockquote>` : ''}
     <ul class="welcome-list">
-      <li><span aria-hidden="true">📚</span> Scan the barcodes on your books to fill your shelf fast.</li>
-      <li><span aria-hidden="true">💌</span> Ask ${esc(P())} for a book, hardcover or paperback.</li>
-      <li><span aria-hidden="true">🎨</span> Start or finish a book and get a painting made just for it.</li>
-      <li><span aria-hidden="true">🏅</span> Set a reading goal, tag your tropes, save quotes, earn badges.</li>
+      <li>${icon('barcode')} Scan the barcodes on your books to fill your shelves fast.</li>
+      <li>${icon('letter')} Ask ${esc(P())} for a book, hardcover or paperback.</li>
+      <li>${icon('frame')} Start or finish a book and a painting of it appears.</li>
+      <li>${icon('crown')} Set a goal, tag your tropes, keep your favorite lines, earn badges.</li>
     </ul>
-    ${waiting ? `<p class="hint welcome-hint">Psst… add your favorite book and mark it <strong>Read</strong>. Something is waiting for you.</p>` : ''}
+    ${waiting ? `<p class="hint welcome-hint">One secret: add your favorite book and mark it <strong>Read</strong>. Something is waiting for you.</p>` : ''}
     <button class="btn primary big" data-act="${preview ? 'close-sheet' : 'welcome-done'}">${preview ? 'Close preview' : "Let's go!"}</button>
   </div>`, { label: 'Welcome', onClose: preview ? null : () => markWelcome() });
 }
@@ -548,14 +575,14 @@ function surpriseBox(b) {
   if (!isParent() || !b.id) return '';
   const s = openSurprise(b.id);
   if (s) {
-    return `<section class="surprise-box"><h3>🎁 Secret surprise</h3>
+    return `<section class="surprise-box"><h3>${icon('gift', 20)} Secret surprise</h3>
       <p class="small">You bought this${s.format ? ` in ${s.format}` : ''}${s.occasion ? ` for <strong>${esc(s.occasion)}</strong>` : ''}. ${esc(R())} can't see this.</p>
       ${s.note ? `<p class="small muted">${esc(s.note)}</p>` : ''}
       <div class="decide"><button class="btn primary" data-act="surprise-give" data-id="${s.id}" data-confirm="Tap again: it goes on her shelf">I gave it to her</button>
       <button class="btn ghost" data-act="surprise-undo" data-id="${s.id}" data-confirm="Tap again to undo">Undo</button></div></section>`;
   }
   if (b.shelf !== 'want') return '';
-  return `<section class="surprise-box"><h3>🎁 Buying it as a surprise?</h3>
+  return `<section class="surprise-box"><h3>${icon('gift', 20)} Buying it as a surprise?</h3>
     <p class="small">Mark it here so you remember. It stays on ${esc(R())}'s wishlist and she sees nothing.</p>
     <form data-form="surprise" data-id="${b.id}" class="stack">
       <label class="field"><span class="label">For</span><input name="occasion" maxlength="100" placeholder="Birthday, Easter, just because…"></label>
@@ -568,7 +595,7 @@ function surprisesSection() {
   const open = S.surprises.filter((x) => !x.given_at);
   const given = S.surprises.filter((x) => x.given_at).slice(0, 5);
   if (!open.length && !given.length) return '';
-  return `<section class="group"><h3>🎁 Surprises <span class="count">${open.length}</span></h3>
+  return `<section class="group"><h3>${icon('gift', 18)} Surprises <span class="count">${open.length}</span></h3>
     <p class="muted small">Only you can see these.</p>
     ${open.length ? `<ul class="rows">${open.map((x) => `<li class="row">${cover(x, 's')}<div class="row-main">
       <button class="linkish row-title" data-act="open-book" data-id="${x.book_id || ''}">${esc(x.title)}</button>
@@ -593,8 +620,8 @@ function renderLibrary() {
   const lib = S.books.filter((b) => b.shelf !== 'want');
   if (!lib.length) {
     return `<section class="empty">
-      <h2>Your bookshelf is empty</h2>
-      <p>The fastest way to fill it: scan the barcodes on the books you already have.</p>
+      <h2>Your shelves are waiting</h2>
+      <p>Scan the barcodes on the books you already own and they'll line up here.</p>
       <button class="btn primary big" data-act="scan" data-mode="shelf">Scan my shelf</button>
       <button class="btn" data-act="tab" data-tab="add">Search for a book</button>
     </section>`;
@@ -612,8 +639,8 @@ function renderLibrary() {
     ${recapBanner()}
     ${goalCard()}
     ${S.libFilter === 'all' && !S.tagFilter ? quoteCard() : ''}
-    ${ups.length && S.libFilter === 'all' && !S.tagFilter ? `<section class="up-next"><h3>Up next in your series</h3>${ups.map(nextCard).join('')}</section>` : ''}
-    ${reading.length && S.libFilter === 'all' ? `<p class="now-reading">Reading now: ${reading.map((b) => `<button class="linkish" data-act="open-book" data-id="${b.id}">${esc(b.title)}</button>`).join(', ')}</p>` : ''}
+    ${ups.length && S.libFilter === 'all' && !S.tagFilter ? `<section class="up-next"><h3>Next in the series</h3>${ups.map(nextCard).join('')}</section>` : ''}
+    ${reading.length && S.libFilter === 'all' ? `<p class="now-reading"><span class="eyebrow">Currently reading</span> ${reading.map((b) => `<button class="linkish" data-act="open-book" data-id="${b.id}">${esc(b.title)}</button>`).join(', ')}</p>` : ''}
     <div class="chips" role="group" aria-label="Show">
       ${LIB_FILTERS.map(([id, label, t]) => {
         const n = lib.filter(t).length;
@@ -623,7 +650,7 @@ function renderLibrary() {
       ${artN ? `<button class="chip" data-act="lib-filter" data-f="art" aria-pressed="${S.libFilter === 'art'}">Art <span class="chip-n">${artN}</span></button>` : ''}
     </div>
     ${tags.length && S.libFilter !== 'art' ? `<div class="chips tag-chips" role="group" aria-label="Tropes">${tags.slice(0, 15).map(([t, n]) => `<button class="chip chip-tag" data-act="tag-filter" data-tag="${esc(t)}" aria-pressed="${S.tagFilter === t}">${esc(t)} <span class="chip-n">${n}</span></button>`).join('')}</div>` : ''}
-    ${S.libFilter === 'art' ? artGallery() : list.length ? `<ul class="grid">${list.map(tile).join('')}</ul>` : '<p class="muted">Nothing here yet.</p>'}
+    ${S.libFilter === 'art' ? artGallery() : list.length ? `<ul class="grid">${list.map(tile).join('')}</ul>` : '<p class="muted">No books here yet.</p>'}
     <div class="below"><button class="btn" data-act="scan" data-mode="shelf">Scan more of my shelf</button></div>`;
 }
 
@@ -846,7 +873,7 @@ function openBook(input) {
         <span class="label" id="rating-label">My rating</span>
         <div class="rating-row">
           <div class="stars" role="group" aria-labelledby="rating-label">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star" data-act="rate" data-v="${n}" aria-label="${plural(n, 'star')}" aria-pressed="false">★</button>`).join('')}</div>
-          <button type="button" class="btn small fav" data-act="fav" aria-pressed="false">♥ Favorite</button>
+          <button type="button" class="btn small fav" data-act="fav" aria-pressed="false">${icon('heart', 18)} Favorite</button>
         </div>
       </div>
       <label class="field"><span class="label">Private note <span class="muted">(only you can see this)</span></span>
@@ -1106,7 +1133,7 @@ function openReview(id) {
         <span class="small">${esc(URGENCY[r.urgency])} · asked ${fmtDate(r.created_at)}</span></p>
       ${r.note ? `<blockquote class="note-from">“${esc(r.note)}”</blockquote>` : ''}
     </div>
-    ${openSurprise(b.id) ? `<p class="hint">🎁 You already bought this as a secret surprise${openSurprise(b.id).occasion ? ` for ${esc(openSurprise(b.id).occasion)}` : ''}. “Not now” keeps the secret.</p>` : ''}
+    ${openSurprise(b.id) ? `<p class="hint">You already bought this as a secret surprise${openSurprise(b.id).occasion ? ` for ${esc(openSurprise(b.id).occasion)}` : ''}. “Not now” keeps the secret.</p>` : ''}
     ${b.shelf === 'own' ? `<p class="hint warn">${esc(R())} already has this book on her shelf${b.format ? ` (${FMT[b.format].toLowerCase()})` : ''}.</p>` : ''}
     ${owned.length ? `<p class="hint">${esc(R())} owns ${plural(owned.length, 'other book')} by ${esc(b.authors[0])}${counts.paperback || counts.hardcover ? `: ${[counts.paperback && `${counts.paperback} paperback`, counts.hardcover && `${counts.hardcover} hardcover`].filter(Boolean).join(', ')}` : ''}.</p>` : ''}
     <section class="decision">${section}</section>
@@ -1138,7 +1165,7 @@ function renderHerBooks() {
     return `<li class="row">${cover(b, 's')}<div class="row-main">
       <button class="linkish row-title" data-act="${r ? 'review' : 'open-book'}" data-id="${r ? r.id : b.id}">${esc(b.title)}</button>
       <span class="muted small">${esc([(b.authors || []).join(', '), b.shelf === 'own' && b.format ? FMT[b.format] : ''].filter(Boolean).join(' · '))}</span>
-      ${r ? pill(r.status) : ''}${openSurprise(b.id) ? '<span class="tag tag-gift">🎁 Secretly bought</span>' : ''}</div></li>`;
+      ${r ? pill(r.status) : ''}${openSurprise(b.id) ? `<span class="tag tag-gift">${icon('gift', 14)} Secretly bought</span>` : ''}</div></li>`;
   };
   const rd = S.profiles.find((p) => p.role === 'reader');
   const yr = finishedIn(thisYear()).length;
@@ -1287,9 +1314,9 @@ function showLogin(msg = '') {
   tabsEl.hidden = true;
   $('#settings-btn').hidden = true;
   view.innerHTML = `<section class="login">
-    <div class="login-art" aria-hidden="true">📚</div>
-    <h2>Welcome to Book Nook</h2>
-    <p class="muted">Your books, your wishlist, and a quick way to ask for the next one.</p>
+    <div class="login-art">${crest(96)}</div>
+    <h2>Book Nook</h2>
+    <p class="muted">A home for every book you love, and every one you want next.</p>
     <form data-form="login" class="stack">
       <label class="field"><span class="label">Username</span><input type="text" name="login" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
       <label class="field"><span class="label">Password</span><input type="password" name="password" autocomplete="current-password" minlength="8" required></label>
