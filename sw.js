@@ -1,5 +1,5 @@
 // Book Nook service worker: offline shell, push notifications.
-const CACHE = 'booknook-v5';
+const CACHE = 'booknook-v6';
 const SHELL = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/app.js', './js/books.js', './js/data.js', './js/scanner.js', './js/push.js', './js/config.js',

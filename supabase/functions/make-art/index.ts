@@ -28,6 +28,8 @@ Spoilers:
 
 If you don't know this book well, don't invent plot details or character appearances that could be wrong. Build the scene from the title, author and description you're given, set known_book to false, and keep the caption general.
 
+Series: if this book is part of a series, give the series name and this book's number in it, and the next main book in the series (title and author) if it has been published or announced. Skip novellas and companion books when choosing "next" unless they are numbered in the main reading order. If it's the last book, a standalone, or you aren't sure, use null for anything you don't know.
+
 prompt: 60-170 words, a single paragraph written as an image description (subject, appearance, action, setting, light, palette, medium, composition), ending with "No text, letters or words anywhere in the image."
 caption: one warm sentence, at most 140 characters, speaking to her ("you").`;
 
@@ -37,8 +39,12 @@ const SCHEMA = {
     known_book: { type: "boolean" },
     prompt: { type: "string" },
     caption: { type: "string" },
+    series_name: { anyOf: [{ type: "string" }, { type: "null" }] },
+    series_number: { anyOf: [{ type: "number" }, { type: "null" }] },
+    next_title: { anyOf: [{ type: "string" }, { type: "null" }] },
+    next_author: { anyOf: [{ type: "string" }, { type: "null" }] },
   },
-  required: ["known_book", "prompt", "caption"],
+  required: ["known_book", "prompt", "caption", "series_name", "series_number", "next_title", "next_author"],
   additionalProperties: false,
 };
 
@@ -95,9 +101,21 @@ async function writePrompt(art: Art, book: Record<string, unknown> | null, start
   if (res.stop_reason === "max_tokens") throw new Error("Claude's reply was cut off");
   const text = res.content.find((b: { type: string }) => b.type === "text") as { text: string } | undefined;
   if (!text) throw new Error("Claude returned no prompt");
-  const out = JSON.parse(text.text) as { known_book: boolean; prompt: string; caption: string };
+  const out = JSON.parse(text.text) as {
+    known_book: boolean; prompt: string; caption: string;
+    series_name: string | null; series_number: number | null; next_title: string | null; next_author: string | null;
+  };
   if (!out.prompt?.trim()) throw new Error("Claude returned an empty prompt");
-  return { prompt: out.prompt.trim().slice(0, 3000), caption: (out.caption || "").trim().slice(0, 200) };
+  const clean = (v: unknown, n: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : null);
+  const no = typeof out.series_number === "number" && out.series_number > 0 && out.series_number < 1000
+    ? Math.round(out.series_number * 10) / 10 : null;
+  return {
+    prompt: out.prompt.trim().slice(0, 3000),
+    caption: (out.caption || "").trim().slice(0, 200),
+    series: out.known_book
+      ? { series_name: clean(out.series_name, 200), series_no: no, next_title: clean(out.next_title, 300), next_author: clean(out.next_author, 200) }
+      : { series_name: null, series_no: null, next_title: null, next_author: null },
+  };
 }
 
 async function paint(prompt: string) {
@@ -131,8 +149,12 @@ async function work(art: Art) {
       startPrompt = s?.prompt ?? null;
     }
 
-    const { prompt, caption } = await writePrompt(art, book, startPrompt);
-    await admin.from("book_art").update({ prompt, caption }).eq("id", art.id);
+    const { prompt, caption, series } = await writePrompt(art, book, startPrompt);
+    await admin.from("book_art").update({ prompt, caption, ...series }).eq("id", art.id);
+    // Series info goes on the book too, so the app can suggest what's next.
+    if (art.book_id && (series.series_name || series.next_title)) {
+      await admin.from("books").update(series).eq("id", art.book_id);
+    }
 
     const { bytes, type } = await paint(prompt);
     const ext = type === "image/png" ? "png" : type === "image/jpeg" ? "jpg" : "webp";

@@ -7,6 +7,7 @@ import { pushState, enablePush, syncPush } from './push.js';
 
 const S = {
   me: null, profiles: [], books: [], requests: [], art: [], artUrls: {}, artSignedAt: 0,
+  notes: {}, quotes: [], recaps: [], surprises: [], tagFilter: null,
   tab: null, libFilter: 'all',
   query: '', results: null, addMsg: '',
   sheetBook: null, askEds: null, installPrompt: null, starting: false,
@@ -212,8 +213,19 @@ function render() {
 }
 
 async function refresh({ quiet = false } = {}) {
-  const [books, requests, art] = await Promise.all([db.books(), db.requests(), db.art().catch(() => [])]);
-  S.books = books; S.requests = requests; S.art = art;
+  const reader = S.me?.role === 'reader';
+  const none = Promise.resolve([]);
+  const [books, requests, art, profiles, notes, quotes, recaps, surprises] = await Promise.all([
+    db.books(), db.requests(), db.art().catch(() => []), db.profiles().catch(() => S.profiles),
+    reader ? db.notes().catch(() => []) : none, reader ? db.quotes().catch(() => []) : none,
+    reader ? db.recaps().catch(() => []) : none, reader ? none : db.surprises().catch(() => []),
+  ]);
+  S.books = books; S.requests = requests; S.art = art; S.profiles = profiles;
+  const mine = profiles.find((p) => p.id === S.me?.id);
+  if (mine) S.me = { ...S.me, ...mine, welcome_seen_at: S.me.welcome_seen_at || mine.welcome_seen_at };
+  S.notes = Object.fromEntries(notes.map((n) => [n.book_id, n]));
+  S.quotes = quotes; S.recaps = recaps; S.surprises = surprises;
+  checkBadges();
   await signArt();
   // Keep the open book's pictures current (e.g. when one finishes painting).
   const slot = $('#art-slot');
@@ -287,6 +299,285 @@ function openArt(id) {
     </div>`, { label: `Picture for ${a.title}` });
 }
 
+/* ============================ fun: goal, badges, series, tropes, quotes, recap ============================ */
+
+const TROPES = [
+  'Enemies to lovers', 'Friends to lovers', 'Slow burn', 'Found family', 'Forced proximity', 'Fake dating',
+  'Grumpy x sunshine', 'Morally grey', 'Chosen one', 'Love triangle', 'Royalty', 'Fae', 'Dragons', 'Magic school',
+  'Heist', 'Mystery', 'Dystopian', 'Romantasy', 'Plot twist', 'Cozy', 'Dark', 'Made me cry', 'Made me laugh',
+  "Couldn't put it down", 'Book hangover',
+];
+const thisYear = () => new Date().getFullYear();
+const finishedIn = (y) => S.books.filter((b) => b.reading_status === 'read' && (b.finished_at || '').startsWith(String(y)));
+const tagsOf = (bookId) => S.notes[bookId]?.tags || [];
+const allTags = () => {
+  const n = new Map();
+  Object.values(S.notes).forEach((x) => (x.tags || []).forEach((t) => n.set(t, (n.get(t) || 0) + 1)));
+  return [...n.entries()].sort((a, b) => b[1] - a[1]);
+};
+const seriesLine = (b) => (b.series_name ? `${b.series_no ? `Book ${+b.series_no} of ` : ''}${b.series_name}` : '');
+
+// Reading goal strip at the top of My Books.
+function goalCard() {
+  const y = thisYear();
+  const n = finishedIn(y).length;
+  const goal = S.me?.reading_goal;
+  const earned = earnedBadges().length;
+  const badgeBtn = `<button class="btn small ghost" data-act="badges">🏅 Badges <span class="chip-n">${earned}/${BADGES.length}</span></button>`;
+  if (!goal) {
+    return `<div class="goal"><div class="goal-text"><strong>${n ? `${plural(n, 'book')} finished in ${y}` : `Your ${y} reading`}</strong>
+      <button class="linkish small" data-act="goal">Set a reading goal</button></div>${badgeBtn}</div>`;
+  }
+  const pct = Math.min(100, Math.round((n / goal) * 100));
+  return `<div class="goal"><div class="goal-text">
+      <strong>${n} of ${goal} books in ${y}</strong>${n >= goal ? ' <span class="goal-done">Goal reached!</span>' : ''}
+      <div class="bar" role="progressbar" aria-label="Reading goal" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${Math.min(n, goal)}"><span style="width:${pct}%"></span></div>
+      <button class="linkish small" data-act="goal">Change goal</button>
+    </div>${badgeBtn}</div>`;
+}
+
+function openGoal() {
+  const g = S.me?.reading_goal;
+  openSheet(`<h2 tabindex="-1">My ${thisYear()} reading goal</h2>
+    <p class="muted">How many books do you want to finish this year? You can change it any time.</p>
+    <div class="seg" role="group" aria-label="Quick picks">${[12, 24, 36, 52].map((n) => `<button type="button" data-act="goal-pick" data-v="${n}" aria-pressed="${g === n}">${n}</button>`).join('')}</div>
+    <form data-form="goal" class="searchbar" style="margin-top:12px">
+      <label for="goal-in" class="sr-only">Books this year</label>
+      <input id="goal-in" name="goal" type="number" inputmode="numeric" min="1" max="365" value="${g || ''}" placeholder="Number of books">
+      <button class="btn primary" type="submit">Save</button>
+    </form>
+    ${g ? '<div class="actions"><button class="btn ghost" data-act="goal-clear">No goal this year</button></div>' : ''}`, { label: 'Reading goal' });
+}
+
+// Badges: computed from her books, so they can't be faked or lost.
+const BADGES = [
+  ['first', '📖', 'First chapter', 'Finish your first book', (c) => c.read >= 1],
+  ['five', '🌟', 'High five', 'Finish 5 books', (c) => c.read >= 5],
+  ['ten', '🔥', 'On fire', 'Finish 10 books', (c) => c.read >= 10],
+  ['twentyfive', '🏆', 'Bookworm', 'Finish 25 books', (c) => c.read >= 25],
+  ['fifty', '👑', 'Reading royalty', 'Finish 50 books', (c) => c.read >= 50],
+  ['big', '🧱', 'Doorstopper', 'Finish a book with 500+ pages', (c) => c.big],
+  ['series', '🔗', 'Series binge', 'Finish 3 books in one series', (c) => c.series >= 3],
+  ['goal', '🎯', 'Goal crusher', "Reach this year's reading goal", (c) => c.goal],
+  ['shelf', '📚', 'Shelf builder', 'Own 25 books', (c) => c.own >= 25],
+  ['critic', '⭐', 'Critic', 'Rate 10 books', (c) => c.rated >= 10],
+  ['tropes', '🏷️', 'Trope expert', 'Tag books with 8 different tropes', (c) => c.tags >= 8],
+  ['quotes', '💬', 'Quote keeper', 'Save 10 favorite quotes', (c) => c.quotes >= 10],
+  ['art', '🎨', 'Art collector', 'Collect 10 book pictures', (c) => c.art >= 10],
+  ['dnf', '🚪', 'Life is short', "Put down a book that wasn't for you", (c) => c.dnf],
+  ['delivery', '📦', 'Special delivery', 'Get 5 books you asked for', (c) => c.arrived >= 5],
+];
+function badgeCtx() {
+  const read = S.books.filter((b) => b.reading_status === 'read');
+  const perSeries = {};
+  read.forEach((b) => { if (b.series_name) perSeries[b.series_name] = (perSeries[b.series_name] || 0) + 1; });
+  const notes = Object.values(S.notes);
+  const goal = S.me?.reading_goal;
+  return {
+    read: read.length,
+    own: S.books.filter((b) => b.shelf === 'own').length,
+    rated: notes.filter((n) => n.rating).length,
+    tags: new Set(notes.flatMap((n) => n.tags || [])).size,
+    quotes: S.quotes.length,
+    art: S.art.filter((a) => a.status === 'ready' && a.book_id).length,
+    dnf: S.books.some((b) => b.reading_status === 'dnf'),
+    big: read.some((b) => (b.pages || 0) >= 500),
+    series: Math.max(0, ...Object.values(perSeries)),
+    goal: !!goal && finishedIn(thisYear()).length >= goal,
+    arrived: S.requests.filter((r) => r.status === 'arrived').length,
+  };
+}
+function earnedBadges() {
+  if (isParent()) return [];
+  const c = badgeCtx();
+  return BADGES.filter((b) => b[4](c)).map((b) => b[0]);
+}
+// Celebrate newly earned badges (remembered per device; the first visit just records them).
+function checkBadges() {
+  if (!S.me || isParent()) return;
+  const key = `bn-badges-${S.me.id}`;
+  const now = earnedBadges();
+  const seen = localStorage.getItem(key);
+  localStorage.setItem(key, JSON.stringify(now));
+  if (seen === null) return;
+  const prev = new Set(JSON.parse(seen));
+  const fresh = BADGES.filter((b) => now.includes(b[0]) && !prev.has(b[0]));
+  if (fresh.length) setTimeout(() => toast(`New badge: ${fresh.map((b) => `${b[1]} ${b[2]}`).join(', ')}!`), 600);
+}
+function openBadges() {
+  const got = new Set(earnedBadges());
+  openSheet(`<h2 tabindex="-1">My badges <span class="count">${got.size}/${BADGES.length}</span></h2>
+    <ul class="badges">${BADGES.map(([id, ic, name, desc]) => `<li class="badge-card ${got.has(id) ? 'earned' : 'locked'}">
+      <span class="badge-icon" aria-hidden="true">${ic}</span><strong>${esc(name)}</strong><span class="small">${esc(desc)}</span>
+      <span class="sr-only">${got.has(id) ? 'Earned' : 'Not yet'}</span></li>`).join('')}</ul>
+    ${pastRecaps()}`, { label: 'Badges' });
+}
+
+// "Up next" in her series: the next book, when she's read this one and doesn't have the next yet.
+function nextUp() {
+  const have = new Set(S.books.map((b) => norm(b.title)));
+  const seen = new Set();
+  return S.books.filter((b) => b.reading_status === 'read' && b.next_title && !have.has(norm(b.next_title)))
+    .filter((b) => { const k = norm(b.next_title); if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => (b.finished_at || '').localeCompare(a.finished_at || ''));
+}
+const nextCard = (b) => `<div class="next-card">
+    <div><span class="small muted">Next in ${esc(b.series_name || 'the series')}</span><br><strong>${esc(b.next_title)}</strong>${b.next_author ? ` <span class="small">by ${esc(b.next_author)}</span>` : ''}</div>
+    <button class="btn small primary" data-act="find-next" data-title="${esc(b.next_title)}" data-author="${esc(b.next_author || '')}">Find it</button>
+  </div>`;
+
+// A favorite quote on My Books, a different one each day.
+function quoteCard() {
+  if (!S.quotes.length) return '';
+  const day = Math.floor(Date.now() / 864e5);
+  const q = S.quotes[day % S.quotes.length];
+  const b = bookById(q.book_id);
+  return `<figure class="quote-card"><blockquote>“${esc(q.body)}”</blockquote>
+    <figcaption>${b ? `<button class="linkish small" data-act="open-book" data-id="${b.id}">${esc(b.title)}</button>` : ''}${q.page ? ` <span class="small muted">p. ${q.page}</span>` : ''}</figcaption></figure>`;
+}
+
+function tagSection(bookId) {
+  const mine = tagsOf(bookId);
+  const custom = allTags().map(([t]) => t).filter((t) => !TROPES.includes(t));
+  const opts = [...new Set([...mine, ...TROPES, ...custom])];
+  return `<div class="field"><span class="label" id="tags-label">Tropes &amp; feelings <span class="muted">(only you can see these)</span></span>
+    <div class="tag-pick" role="group" aria-labelledby="tags-label">${opts.map((t) => `<button type="button" class="chip" data-act="tag" data-tag="${esc(t)}" aria-pressed="${mine.includes(t)}">${esc(t)}</button>`).join('')}</div>
+    <form data-form="add-tag" class="mini-form"><label for="new-tag" class="sr-only">Add your own</label>
+      <input id="new-tag" name="tag" maxlength="40" placeholder="Add your own…" autocomplete="off"><button class="btn small" type="submit">Add</button></form>
+  </div>`;
+}
+
+function quoteSection(bookId) {
+  const list = S.quotes.filter((q) => q.book_id === bookId);
+  return `<section class="quotes"><h3>Favorite quotes</h3>
+    ${list.length ? `<ul class="quote-list">${list.map((q) => `<li><blockquote>“${esc(q.body)}”</blockquote>
+      <span class="small muted">${q.page ? `p. ${q.page}` : ''}</span>
+      <button class="btn small ghost" data-act="del-quote" data-id="${q.id}" data-confirm="Tap again to delete" aria-label="Delete quote">Delete</button></li>`).join('')}</ul>` : ''}
+    <form data-form="quote" class="stack">
+      <label class="field"><span class="label">Save a line you love</span><textarea name="body" rows="2" maxlength="800" required></textarea></label>
+      <div class="mini-form"><label class="sr-only" for="q-page">Page</label><input id="q-page" name="page" type="number" inputmode="numeric" min="1" max="5000" placeholder="Page (optional)">
+      <button class="btn small" type="submit">Save quote</button></div>
+    </form></section>`;
+}
+
+// Year in books: Dec 20 to Jan 31, for the year that's ending.
+function recapWindowYear(d = new Date()) {
+  if (d.getMonth() === 11 && d.getDate() >= 20) return d.getFullYear();
+  if (d.getMonth() === 0) return d.getFullYear() - 1;
+  return null;
+}
+function recapBanner() {
+  const y = recapWindowYear();
+  if (!y) return '';
+  const have = S.recaps.some((r) => r.year === y);
+  if (!have && !finishedIn(y).length) return '';
+  return `<button class="recap-banner" data-act="recap" data-year="${y}"><span aria-hidden="true">✨</span> <span><strong>Your ${y} in books</strong><br><span class="small">${have ? 'Open your recap' : 'Your year-end recap is ready to make'}</span></span></button>`;
+}
+function pastRecaps() {
+  const list = S.recaps.filter((r) => r.year !== recapWindowYear());
+  if (!list.length) return '';
+  return `<section class="group"><h3>My years in books</h3><div class="decide">${list.map((r) => `<button class="btn small" data-act="recap" data-year="${r.year}">${r.year}</button>`).join('')}</div></section>`;
+}
+async function openRecap(year) {
+  let r = S.recaps.find((x) => x.year === year);
+  if (!r) {
+    openSheet(`<h2 tabindex="-1">Your ${year} in books</h2><div class="art-placeholder" role="status" style="aspect-ratio:auto;padding:40px 12px">Writing your recap…<br><span class="small muted">This takes a few seconds.</span></div>`, { label: `Your ${year} in books` });
+    try {
+      r = await db.makeRecap();
+      S.recaps = [r, ...S.recaps.filter((x) => x.year !== r.year)];
+    } catch (e) {
+      const m = String(e?.message || '');
+      sheetBody.innerHTML = `<h2 tabindex="-1">Your ${year} in books</h2><p>${m.includes('nothing_yet') ? `Finish a book in ${year} and your recap will be ready.` : m.includes('not_yet') ? 'Recaps open on December 20th.' : "Couldn't make your recap right now. Try again in a bit."}</p>`;
+      return;
+    }
+    if (!sheet.open) return;
+  }
+  const st = r.stats || {};
+  const tiles = [
+    [st.books_read, st.books_read === 1 ? 'book finished' : 'books finished'],
+    st.pages ? [Number(st.pages).toLocaleString(), 'pages'] : null,
+    st.top_tropes?.[0] ? [st.top_tropes[0].tag, 'top trope'] : null,
+    st.average_rating ? [`${st.average_rating}★`, 'average rating'] : null,
+    st.pictures ? [st.pictures, st.pictures === 1 ? 'picture' : 'pictures'] : null,
+    st.quotes_saved ? [st.quotes_saved, st.quotes_saved === 1 ? 'quote saved' : 'quotes saved'] : null,
+  ].filter(Boolean);
+  const art = readyArt().filter((a) => a.created_at.startsWith(String(r.year))).slice(0, 9);
+  const html = `<p class="recap-year">${r.year} in books</p>
+    <h2 tabindex="-1" class="recap-headline">${esc(r.headline || `Your ${r.year} in books`)}</h2>
+    <ul class="tiles">${tiles.map(([v, l]) => `<li><strong>${esc(v)}</strong><span>${esc(l)}</span></li>`).join('')}</ul>
+    ${String(r.summary || '').split(/\n\s*\n/).map((p) => `<p>${esc(p)}</p>`).join('')}
+    ${st.five_stars?.length ? `<p class="small"><strong>Five stars:</strong> ${st.five_stars.map(esc).join(', ')}</p>` : ''}
+    ${art.length ? `<div class="collage">${art.map((a) => artImg(a)).join('')}</div>` : ''}
+    ${st.books?.length ? `<h3>Everything you finished</h3><ol class="recap-books">${st.books.map((b) => `<li>${esc(b.title)}${b.author ? ` <span class="small muted">${esc(b.author)}</span>` : ''}${b.rating ? ` <span class="small">${'★'.repeat(b.rating)}</span>` : ''}</li>`).join('')}</ol>` : ''}`;
+  if (sheet.open && sheetBody.querySelector('h2')?.textContent.includes(String(r.year))) { sheetBody.innerHTML = html; sheetBody.querySelector('h2')?.focus(); }
+  else openSheet(html, { label: `Your ${r.year} in books` });
+}
+
+// The one-time welcome (the parent can preview it, and reset it).
+function isHolidays(d = new Date()) { return (d.getMonth() === 11 && d.getDate() >= 15) || (d.getMonth() === 0 && d.getDate() <= 6); }
+function showWelcome(preview = false) {
+  const reader = S.profiles.find((p) => p.role === 'reader');
+  const parent = S.profiles.find((p) => p.role === 'parent');
+  const note = parent?.welcome_note;
+  const name = reader?.display_name || 'there';
+  const waiting = S.art.some((a) => a.status === 'ready' && !a.book_id);
+  openSheet(`<div class="welcome">
+    <div class="welcome-art" aria-hidden="true">${isHolidays() ? '🎄📚' : '📚'}</div>
+    <h2 tabindex="-1">${isHolidays() ? `Merry Christmas, ${esc(name)}!` : `Welcome, ${esc(name)}!`}</h2>
+    <p>Book Nook is all yours: a place for your books, your wishlist, and a quick way to ask ${esc(P())} for the next one.</p>
+    ${note ? `<blockquote class="note-from welcome-note">${esc(note).replace(/\n/g, '<br>')}<br><span class="small">— ${esc(P())}</span></blockquote>` : ''}
+    <ul class="welcome-list">
+      <li><span aria-hidden="true">📚</span> Scan the barcodes on your books to fill your shelf fast.</li>
+      <li><span aria-hidden="true">💌</span> Ask ${esc(P())} for a book, hardcover or paperback.</li>
+      <li><span aria-hidden="true">🎨</span> Start or finish a book and get a painting made just for it.</li>
+      <li><span aria-hidden="true">🏅</span> Set a reading goal, tag your tropes, save quotes, earn badges.</li>
+    </ul>
+    ${waiting ? `<p class="hint welcome-hint">Psst… add your favorite book and mark it <strong>Read</strong>. Something is waiting for you.</p>` : ''}
+    <button class="btn primary big" data-act="${preview ? 'close-sheet' : 'welcome-done'}">${preview ? 'Close preview' : "Let's go!"}</button>
+  </div>`, { label: 'Welcome', onClose: preview ? null : () => markWelcome() });
+}
+function markWelcome() {
+  if (!S.me || S.me.welcome_seen_at) return;
+  S.me.welcome_seen_at = new Date().toISOString();
+  db.markWelcomeSeen().catch((e) => console.warn('welcome', e));
+}
+
+// Dad's secret surprises.
+const openSurprise = (bookId) => S.surprises.find((x) => x.book_id === bookId && !x.given_at);
+function surpriseBox(b) {
+  if (!isParent() || !b.id) return '';
+  const s = openSurprise(b.id);
+  if (s) {
+    return `<section class="surprise-box"><h3>🎁 Secret surprise</h3>
+      <p class="small">You bought this${s.format ? ` in ${s.format}` : ''}${s.occasion ? ` for <strong>${esc(s.occasion)}</strong>` : ''}. ${esc(R())} can't see this.</p>
+      ${s.note ? `<p class="small muted">${esc(s.note)}</p>` : ''}
+      <div class="decide"><button class="btn primary" data-act="surprise-give" data-id="${s.id}" data-confirm="Tap again: it goes on her shelf">I gave it to her</button>
+      <button class="btn ghost" data-act="surprise-undo" data-id="${s.id}" data-confirm="Tap again to undo">Undo</button></div></section>`;
+  }
+  if (b.shelf !== 'want') return '';
+  return `<section class="surprise-box"><h3>🎁 Buying it as a surprise?</h3>
+    <p class="small">Mark it here so you remember. It stays on ${esc(R())}'s wishlist and she sees nothing.</p>
+    <form data-form="surprise" data-id="${b.id}" class="stack">
+      <label class="field"><span class="label">For</span><input name="occasion" maxlength="100" placeholder="Birthday, Easter, just because…"></label>
+      <div class="seg" role="radiogroup" aria-label="Format">${['hardcover', 'paperback'].map((f) => `<label class="radio-pill"><input type="radio" name="format" value="${f}"> ${FMT[f]}</label>`).join('')}</div>
+      <label class="field"><span class="label">Note to yourself <span class="muted">(optional)</span></span><input name="note" maxlength="500" placeholder="Hidden in the closet"></label>
+      <button class="btn" type="submit">Mark as secretly bought</button>
+    </form></section>`;
+}
+function surprisesSection() {
+  const open = S.surprises.filter((x) => !x.given_at);
+  const given = S.surprises.filter((x) => x.given_at).slice(0, 5);
+  if (!open.length && !given.length) return '';
+  return `<section class="group"><h3>🎁 Surprises <span class="count">${open.length}</span></h3>
+    <p class="muted small">Only you can see these.</p>
+    ${open.length ? `<ul class="rows">${open.map((x) => `<li class="row">${cover(x, 's')}<div class="row-main">
+      <button class="linkish row-title" data-act="open-book" data-id="${x.book_id || ''}">${esc(x.title)}</button>
+      <span class="muted small">${esc([x.occasion, x.format && FMT[x.format]].filter(Boolean).join(' · '))}</span>
+      <div class="card-actions"><button class="btn small primary" data-act="surprise-give" data-id="${x.id}" data-confirm="Tap again: it goes on her shelf">Gave it</button></div></div></li>`).join('')}</ul>` : ''}
+    ${given.length ? `<p class="small muted">Given: ${given.map((x) => `${esc(x.title)} (${fmtDate(x.given_at)})`).join(', ')}</p>` : ''}
+  </section>`;
+}
+
 /* ============================ reader: My Books ============================ */
 
 const LIB_FILTERS = [
@@ -311,10 +602,17 @@ function renderLibrary() {
   const artN = readyArt().length;
   if (S.libFilter === 'art' && !artN) S.libFilter = 'all';
   const [, , test] = LIB_FILTERS.find(([id]) => id === S.libFilter) || LIB_FILTERS[0];
-  const list = lib.filter(test);
+  const tags = allTags();
+  if (S.tagFilter && !tags.some(([t]) => t === S.tagFilter)) S.tagFilter = null;
+  const list = lib.filter(test).filter((b) => !S.tagFilter || tagsOf(b.id).includes(S.tagFilter));
+  const ups = nextUp().slice(0, 3);
   const reading = lib.filter((b) => b.reading_status === 'reading');
   return `
     <h2 class="page-title">My Books <span class="count">${lib.length}</span></h2>
+    ${recapBanner()}
+    ${goalCard()}
+    ${S.libFilter === 'all' && !S.tagFilter ? quoteCard() : ''}
+    ${ups.length && S.libFilter === 'all' && !S.tagFilter ? `<section class="up-next"><h3>Up next in your series</h3>${ups.map(nextCard).join('')}</section>` : ''}
     ${reading.length && S.libFilter === 'all' ? `<p class="now-reading">Reading now: ${reading.map((b) => `<button class="linkish" data-act="open-book" data-id="${b.id}">${esc(b.title)}</button>`).join(', ')}</p>` : ''}
     <div class="chips" role="group" aria-label="Show">
       ${LIB_FILTERS.map(([id, label, t]) => {
@@ -324,6 +622,7 @@ function renderLibrary() {
       }).join('')}
       ${artN ? `<button class="chip" data-act="lib-filter" data-f="art" aria-pressed="${S.libFilter === 'art'}">Art <span class="chip-n">${artN}</span></button>` : ''}
     </div>
+    ${tags.length && S.libFilter !== 'art' ? `<div class="chips tag-chips" role="group" aria-label="Tropes">${tags.slice(0, 15).map(([t, n]) => `<button class="chip chip-tag" data-act="tag-filter" data-tag="${esc(t)}" aria-pressed="${S.tagFilter === t}">${esc(t)} <span class="chip-n">${n}</span></button>`).join('')}</div>` : ''}
     ${S.libFilter === 'art' ? artGallery() : list.length ? `<ul class="grid">${list.map(tile).join('')}</ul>` : '<p class="muted">Nothing here yet.</p>'}
     <div class="below"><button class="btn" data-act="scan" data-mode="shelf">Scan more of my shelf</button></div>`;
 }
@@ -511,11 +810,13 @@ function seg(field, value, opts) {
 
 function bookHead(b) {
   const meta = [b.year, b.pages ? `${b.pages} pages` : '', b.shelf && b.shelf !== 'want' && b.format ? FMT[b.format] : ''].filter(Boolean).join(' · ');
+  const ser = seriesLine(b);
   return `<div class="detail-head">
     ${cover(b, 'l')}
     <div>
       <h2 tabindex="-1">${esc(b.title)}</h2>
       <p class="muted">${esc((b.authors || []).join(', '))}</p>
+      ${ser ? `<p class="small series-line">${esc(ser)}</p>` : ''}
       <p class="muted small" id="book-meta">${esc(meta)}</p>
     </div>
   </div>`;
@@ -529,10 +830,12 @@ function openBook(input) {
   const r = existing ? openRequestFor(existing.id) : null;
   let body = bookHead(b);
   if (existing) body += `<div id="art-slot">${artCards(existing.id)}</div>`;
+  if (existing && !isParent() && b.reading_status === 'read' && nextUp().some((x) => x.id === b.id)) body += nextCard(b);
   if (r) body += `<div class="req-banner">${pill(r.status)} <span class="small">${esc(FMT[r.format_pref])} · asked ${fmtDate(r.created_at)}</span></div>`;
 
   if (isParent()) {
     if (r) body += `<div class="actions"><button class="btn primary" data-act="review" data-id="${r.id}">Open the request</button></div>`;
+    if (existing) body += surpriseBox(existing);
   } else if (existing) {
     body += `
       <div class="field"><span class="label">Where is it?</span>${seg('shelf', b.shelf, [['own', 'I own it'], ['want', 'Wishlist'], ['borrowed', 'Borrowed']])}</div>
@@ -547,7 +850,9 @@ function openBook(input) {
         </div>
       </div>
       <label class="field"><span class="label">Private note <span class="muted">(only you can see this)</span></span>
-        <textarea id="book-note" rows="3" maxlength="2000" placeholder="Favorite quote, thoughts, who recommended it…"></textarea></label>
+        <textarea id="book-note" rows="3" maxlength="2000" placeholder="Thoughts, who recommended it…"></textarea></label>
+      <div id="tag-slot">${tagSection(b.id)}</div>
+      <div id="quote-slot">${quoteSection(b.id)}</div>
       <div class="actions">
         ${!r ? `<button class="btn primary" data-act="ask" data-id="${b.id}">Ask ${esc(P())} to buy it</button>` : ''}
         <button class="btn ghost danger" data-act="remove-book" data-id="${b.id}" data-confirm="Tap again to remove">Remove</button>
@@ -801,6 +1106,7 @@ function openReview(id) {
         <span class="small">${esc(URGENCY[r.urgency])} · asked ${fmtDate(r.created_at)}</span></p>
       ${r.note ? `<blockquote class="note-from">“${esc(r.note)}”</blockquote>` : ''}
     </div>
+    ${openSurprise(b.id) ? `<p class="hint">🎁 You already bought this as a secret surprise${openSurprise(b.id).occasion ? ` for ${esc(openSurprise(b.id).occasion)}` : ''}. “Not now” keeps the secret.</p>` : ''}
     ${b.shelf === 'own' ? `<p class="hint warn">${esc(R())} already has this book on her shelf${b.format ? ` (${FMT[b.format].toLowerCase()})` : ''}.</p>` : ''}
     ${owned.length ? `<p class="hint">${esc(R())} owns ${plural(owned.length, 'other book')} by ${esc(b.authors[0])}${counts.paperback || counts.hardcover ? `: ${[counts.paperback && `${counts.paperback} paperback`, counts.hardcover && `${counts.hardcover} hardcover`].filter(Boolean).join(', ')}` : ''}.</p>` : ''}
     <section class="decision">${section}</section>
@@ -832,10 +1138,14 @@ function renderHerBooks() {
     return `<li class="row">${cover(b, 's')}<div class="row-main">
       <button class="linkish row-title" data-act="${r ? 'review' : 'open-book'}" data-id="${r ? r.id : b.id}">${esc(b.title)}</button>
       <span class="muted small">${esc([(b.authors || []).join(', '), b.shelf === 'own' && b.format ? FMT[b.format] : ''].filter(Boolean).join(' · '))}</span>
-      ${r ? pill(r.status) : ''}</div></li>`;
+      ${r ? pill(r.status) : ''}${openSurprise(b.id) ? '<span class="tag tag-gift">🎁 Secretly bought</span>' : ''}</div></li>`;
   };
+  const rd = S.profiles.find((p) => p.role === 'reader');
+  const yr = finishedIn(thisYear()).length;
   return `<h2 class="page-title">${esc(R())}'s books</h2>
-    <p class="muted small">Gift ideas live on the wishlist. ${esc(R())}'s ratings and notes stay private.</p>
+    <p class="muted small">Gift ideas live on the wishlist. Tap one to mark it as a secret surprise. ${esc(R())}'s ratings, notes, tropes and quotes stay private.</p>
+    <p class="small">${rd?.reading_goal ? `Reading goal: <strong>${yr} of ${rd.reading_goal}</strong> books in ${thisYear()}` : `${plural(yr, 'book')} finished in ${thisYear()}`}</p>
+    ${surprisesSection()}
     <section class="group"><h3>Wishlist <span class="count">${want.length}</span></h3>
       ${want.length ? `<ul class="rows">${want.map(row).join('')}</ul>` : '<p class="muted">Empty for now.</p>'}</section>
     ${reading.length ? `<section class="group"><h3>Reading now</h3><ul class="rows">${reading.map(row).join('')}</ul></section>` : ''}
@@ -945,6 +1255,16 @@ function openSettings() {
       <p class="muted small">This is a practice copy. Nothing is saved online.</p>
       <div class="decide"><button class="btn" data-act="demo-switch">Switch to ${isParent() ? R() : P()}'s view</button>
       <button class="btn ghost" data-act="demo-reset" data-confirm="Tap again to reset">Reset demo</button></div></section>` : ''}
+    ${isParent() ? (() => {
+      const rd = S.profiles.find((p) => p.role === 'reader');
+      return `<section class="group"><h3>Welcome for ${esc(R())}</h3>
+      <p class="muted small">${esc(R())} sees this once, the first time she opens Book Nook. ${rd?.welcome_seen_at ? `She saw it ${fmtDate(rd.welcome_seen_at)}.` : "She hasn't seen it yet."}</p>
+      <form data-form="welcome-note" class="stack">
+        <label class="field"><span class="label">Your note to her</span><textarea name="note" rows="3" maxlength="1000" placeholder="Merry Christmas! …">${esc(S.me.welcome_note || '')}</textarea></label>
+        <div class="decide"><button class="btn" type="submit">Save note</button><button class="btn ghost" type="button" data-act="welcome-preview">Preview</button>
+        ${rd?.welcome_seen_at ? '<button class="btn ghost" type="button" data-act="welcome-reset">Show it to her again</button>' : ''}</div>
+      </form></section>`;
+    })() : ''}
     ${isDemo ? '' : `<section class="group"><h3>Password</h3>
       <form data-form="my-password" class="stack">
         <label class="field"><span class="label">New password for me</span>
@@ -1021,6 +1341,8 @@ async function start() {
     if (shared) {
       sessionStorage.removeItem('bn-share');
       if (!isParent()) await handleShared(shared);
+    } else if (!isParent() && !S.me.welcome_seen_at) {
+      showWelcome();
     }
   } finally {
     S.starting = false;
@@ -1057,6 +1379,54 @@ const ACTIONS = {
   'ask-new': () => openAsk(S.sheetBook),
   'review': (el) => openReview(el.dataset.id),
   'open-art': (el) => openArt(el.dataset.id),
+  'goal': () => openGoal(),
+  'goal-pick': (el) => saveGoal(+el.dataset.v),
+  'goal-clear': () => saveGoal(null),
+  'badges': () => openBadges(),
+  'recap': (el) => openRecap(+el.dataset.year),
+  'tag-filter': (el) => { S.tagFilter = S.tagFilter === el.dataset.tag ? null : el.dataset.tag; render(); },
+  async 'find-next'(el) {
+    const q = [el.dataset.title, el.dataset.author].filter(Boolean).join(' ');
+    if (sheet.open) await closeSheet();
+    go('add');
+    await search(q, 'Here it is. Tap it to ask for it or add it to your wishlist.');
+  },
+  async 'tag'(el) {
+    const id = S.sheetBook?.id;
+    if (!id) return;
+    const t = el.dataset.tag;
+    const cur = tagsOf(id);
+    const tags = cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t].slice(0, 15);
+    el.setAttribute('aria-pressed', String(tags.includes(t)));
+    S.notes[id] = { ...(S.notes[id] || { book_id: id }), tags };
+    await db.saveNote(id, { tags });
+    checkBadges();
+  },
+  async 'del-quote'(el) {
+    await db.deleteQuote(el.dataset.id);
+    S.quotes = S.quotes.filter((q) => q.id !== el.dataset.id);
+    const slot = $('#quote-slot'); if (slot && S.sheetBook) slot.innerHTML = quoteSection(S.sheetBook.id);
+    render();
+  },
+  'welcome-done': async () => { markWelcome(); await closeSheet(); },
+  'welcome-preview': () => showWelcome(true),
+  async 'welcome-reset'() {
+    await db.resetWelcome();
+    await refresh({ quiet: true });
+    toast(`${R()} will see the welcome next time she opens Book Nook`);
+    openSettings();
+  },
+  async 'surprise-give'(el) {
+    await db.giveSurprise(el.dataset.id);
+    if (sheet.open) await closeSheet();
+    await refresh();
+    toast(`It's on ${R()}'s shelf now`);
+  },
+  async 'surprise-undo'(el) {
+    await db.deleteSurprise(el.dataset.id);
+    await refresh();
+    if (sheet.open && S.sheetBook) openBook(S.sheetBook);
+  },
   async 'retry-art'(el) {
     el.disabled = true;
     await db.retryArt(el.dataset.id);
@@ -1192,7 +1562,68 @@ document.addEventListener('change', (e) => {
   }
 });
 
+async function saveGoal(n) {
+  await db.setGoal(n);
+  S.me.reading_goal = n;
+  const p = S.profiles.find((x) => x.id === S.me.id); if (p) p.reading_goal = n;
+  await closeSheet();
+  render();
+  checkBadges();
+  toast(n ? `Goal set: ${n} books this year` : 'No goal this year');
+}
+
 const FORMS = {
+  async goal(form) {
+    const n = Math.round(Number(new FormData(form).get('goal')));
+    if (!(n >= 1 && n <= 365)) { toast('Pick a number from 1 to 365'); return; }
+    await saveGoal(n);
+  },
+  async 'add-tag'(form) {
+    const id = S.sheetBook?.id;
+    const t = String(new FormData(form).get('tag') || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (!id || !t) return;
+    const cur = tagsOf(id);
+    if (!cur.includes(t)) {
+      const tags = [...cur, t].slice(0, 15);
+      S.notes[id] = { ...(S.notes[id] || { book_id: id }), tags };
+      await db.saveNote(id, { tags });
+    }
+    const slot = $('#tag-slot'); if (slot) slot.innerHTML = tagSection(id);
+    checkBadges();
+  },
+  async quote(form) {
+    const id = S.sheetBook?.id;
+    const fd = new FormData(form);
+    const body = String(fd.get('body') || '').trim();
+    if (!id || !body) return;
+    const page = fd.get('page') ? Math.round(Number(fd.get('page'))) : null;
+    const q = await db.addQuote({ book_id: id, body, page: page > 0 ? page : null });
+    S.quotes = [q, ...S.quotes];
+    const slot = $('#quote-slot'); if (slot) slot.innerHTML = quoteSection(id);
+    checkBadges();
+    render();
+    toast('Quote saved');
+  },
+  async 'welcome-note'(form) {
+    const note = String(new FormData(form).get('note') || '');
+    await db.setWelcomeNote(note);
+    S.me.welcome_note = note.trim() || null;
+    const p = S.profiles.find((x) => x.id === S.me.id); if (p) p.welcome_note = S.me.welcome_note;
+    toast('Welcome note saved');
+  },
+  async surprise(form) {
+    const b = bookById(form.dataset.id);
+    if (!b) return;
+    const fd = new FormData(form);
+    await db.addSurprise({
+      book_id: b.id, title: b.title, authors: b.authors || [], cover_url: b.cover_url || null,
+      format: fd.get('format') || null, occasion: String(fd.get('occasion') || '').trim() || null,
+      note: String(fd.get('note') || '').trim() || null,
+    });
+    await refresh();
+    openBook(b);
+    toast(`Marked as a surprise. ${R()} won't see a thing.`);
+  },
   async login(form, submitter) {
     const fd = new FormData(form);
     const msg = $('#login-msg');
