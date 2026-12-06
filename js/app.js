@@ -229,11 +229,13 @@ const softRefresh = () => { clearTimeout(refreshTimer); refreshTimer = setTimeou
 // Pictures live in a private bucket; signed links last an hour, so re-sign after 50 minutes.
 async function signArt() {
   if (Date.now() - S.artSignedAt > 50 * 60e3) { S.artUrls = {}; S.artSignedAt = Date.now(); }
-  const need = S.art.filter((a) => a.status === 'ready' && a.storage_path && !S.artUrls[a.storage_path]).map((a) => a.storage_path);
+  const need = S.art.filter((a) => a.status === 'ready' && a.book_id && a.storage_path && !S.artUrls[a.storage_path]).map((a) => a.storage_path);
   if (!need.length) return;
   try { Object.assign(S.artUrls, await db.artUrls(need)); } catch (e) { console.warn('art links', e); }
 }
-const readyArt = () => S.art.filter((a) => a.status === 'ready' && S.artUrls[a.storage_path]);
+// Only pictures for books on her list show. Pictures of a removed book wait, and come
+// back if she adds that book again and starts or finishes it.
+const readyArt = () => S.art.filter((a) => a.status === 'ready' && a.book_id && S.artUrls[a.storage_path]);
 const artFor = (bookId) => S.art.filter((a) => a.book_id === bookId).sort((a, b) => (a.milestone === 'start' ? -1 : 1) - (b.milestone === 'start' ? -1 : 1));
 const MILESTONE = { start: 'Started', finish: 'Finished' };
 const STUCK_MS = 10 * 60e3;
@@ -844,8 +846,8 @@ function renderHerBooks() {
 
 // Pictures that failed, hit the limit, or got stuck, so Dad can retry them.
 function artProblems() {
-  const bad = S.art.filter((a) => ['failed', 'capped'].includes(a.status)
-    || (['pending', 'working'].includes(a.status) && Date.now() - new Date(a.updated_at).getTime() > STUCK_MS));
+  const bad = S.art.filter((a) => a.book_id && (['failed', 'capped'].includes(a.status)
+    || (['pending', 'working'].includes(a.status) && Date.now() - new Date(a.updated_at).getTime() > STUCK_MS)));
   if (!bad.length) return '';
   return `<ul class="rows">${bad.map((a) => `<li class="row"><div class="row-main">
     <span class="row-title">${esc(a.title)} <span class="muted small">(${MILESTONE[a.milestone].toLowerCase()})</span></span>
