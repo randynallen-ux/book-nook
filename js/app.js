@@ -6,7 +6,7 @@ import { pushState, enablePush, syncPush } from './push.js';
 /* ============================ state & helpers ============================ */
 
 const S = {
-  me: null, profiles: [], books: [], requests: [],
+  me: null, profiles: [], books: [], requests: [], art: [], artUrls: {}, artSignedAt: 0,
   tab: null, libFilter: 'all',
   query: '', results: null, addMsg: '',
   sheetBook: null, askEds: null, installPrompt: null, starting: false,
@@ -212,13 +212,78 @@ function render() {
 }
 
 async function refresh({ quiet = false } = {}) {
-  const [books, requests] = await Promise.all([db.books(), db.requests()]);
-  S.books = books; S.requests = requests;
+  const [books, requests, art] = await Promise.all([db.books(), db.requests(), db.art().catch(() => [])]);
+  S.books = books; S.requests = requests; S.art = art;
+  await signArt();
+  // Keep the open book's pictures current (e.g. when one finishes painting).
+  const slot = $('#art-slot');
+  if (slot && sheet.open && S.sheetBook?.id) slot.innerHTML = artCards(S.sheetBook.id);
   if (quiet && S.tab === 'add') { renderTabs(); return; }
   render();
 }
 let refreshTimer;
 const softRefresh = () => { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => act(() => refresh({ quiet: true })), 400); };
+
+/* ============================ book art ============================ */
+
+// Pictures live in a private bucket; signed links last an hour, so re-sign after 50 minutes.
+async function signArt() {
+  if (Date.now() - S.artSignedAt > 50 * 60e3) { S.artUrls = {}; S.artSignedAt = Date.now(); }
+  const need = S.art.filter((a) => a.status === 'ready' && a.storage_path && !S.artUrls[a.storage_path]).map((a) => a.storage_path);
+  if (!need.length) return;
+  try { Object.assign(S.artUrls, await db.artUrls(need)); } catch (e) { console.warn('art links', e); }
+}
+const readyArt = () => S.art.filter((a) => a.status === 'ready' && S.artUrls[a.storage_path]);
+const artFor = (bookId) => S.art.filter((a) => a.book_id === bookId).sort((a, b) => (a.milestone === 'start' ? -1 : 1) - (b.milestone === 'start' ? -1 : 1));
+const MILESTONE = { start: 'Started', finish: 'Finished' };
+const STUCK_MS = 10 * 60e3;
+
+function artImg(a, cls = 'art-img') {
+  return `<img class="${cls}" src="${esc(S.artUrls[a.storage_path])}" alt="${esc(`Picture for ${a.title}${a.caption ? `: ${a.caption}` : ''}`)}" loading="lazy">`;
+}
+
+// The picture cards inside a book's sheet.
+function artCards(bookId) {
+  const list = artFor(bookId);
+  if (!list.length) return '';
+  return `<section class="art-section"><h3>Your pictures</h3><div class="art-cards">${list.map((a) => {
+    const label = `<span class="art-label">${MILESTONE[a.milestone]}</span>`;
+    const stuck = ['pending', 'working'].includes(a.status) && Date.now() - new Date(a.updated_at).getTime() > STUCK_MS;
+    if (a.status === 'ready' && S.artUrls[a.storage_path]) {
+      return `<figure class="art-card">${label}<button class="art-open" data-act="open-art" data-id="${a.id}">${artImg(a)}</button>
+        ${a.caption ? `<figcaption>${esc(a.caption)}</figcaption>` : ''}</figure>`;
+    }
+    if (['pending', 'working'].includes(a.status) && !stuck) {
+      return `<figure class="art-card art-wait">${label}<div class="art-placeholder" role="status">Painting your picture…<br><span class="small muted">This takes about a minute.</span></div></figure>`;
+    }
+    const why = a.status === 'capped'
+      ? (isParent() ? 'Over this month\'s picture limit.' : 'You\'ve collected this month\'s pictures. More next month!')
+      : (isParent() ? `This one didn't work${a.error ? ` (${a.error})` : ''}.` : `This picture didn't work out. ${P()} can try again.`);
+    return `<figure class="art-card art-wait">${label}<div class="art-placeholder"><span class="small">${esc(why)}</span>
+      ${isParent() ? `<button class="btn small" data-act="retry-art" data-id="${a.id}">Try again</button>` : ''}</div></figure>`;
+  }).join('')}</div></section>`;
+}
+
+function artGallery() {
+  const list = readyArt();
+  if (!list.length) return '<p class="muted">No pictures yet. Start or finish a book to get one.</p>';
+  return `<ul class="art-grid">${list.map((a) => `<li><button class="art-tile" data-act="open-art" data-id="${a.id}">
+    ${artImg(a)}<span class="tile-title">${esc(a.title)}</span><span class="tile-meta">${MILESTONE[a.milestone]} · ${fmtDate(a.created_at)}</span>
+  </button></li>`).join('')}</ul>`;
+}
+
+function openArt(id) {
+  const a = S.art.find((x) => x.id === id);
+  if (!a || !S.artUrls[a.storage_path]) return;
+  const b = a.book_id ? bookById(a.book_id) : null;
+  openSheet(`<h2 tabindex="-1">${esc(a.title)}</h2>
+    <p class="muted small">${MILESTONE[a.milestone]} ${fmtDate(a.created_at)}</p>
+    <figure class="art-full">${artImg(a, 'art-img-full')}${a.caption ? `<figcaption>${esc(a.caption)}</figcaption>` : ''}</figure>
+    <div class="actions">
+      <a class="btn" href="${esc(S.artUrls[a.storage_path])}" download="${esc(a.title.replace(/[^\w ]+/g, '').trim() || 'book')}-${a.milestone}.webp" target="_blank" rel="noopener">Save picture</a>
+      ${b && !isParent() ? `<button class="btn ghost" data-act="open-book" data-id="${b.id}">Open the book</button>` : ''}
+    </div>`, { label: `Picture for ${a.title}` });
+}
 
 /* ============================ reader: My Books ============================ */
 
@@ -241,6 +306,8 @@ function renderLibrary() {
       <button class="btn" data-act="tab" data-tab="add">Search for a book</button>
     </section>`;
   }
+  const artN = readyArt().length;
+  if (S.libFilter === 'art' && !artN) S.libFilter = 'all';
   const [, , test] = LIB_FILTERS.find(([id]) => id === S.libFilter) || LIB_FILTERS[0];
   const list = lib.filter(test);
   const reading = lib.filter((b) => b.reading_status === 'reading');
@@ -253,8 +320,9 @@ function renderLibrary() {
         if (id !== 'all' && !n) return '';
         return `<button class="chip" data-act="lib-filter" data-f="${id}" aria-pressed="${S.libFilter === id}">${label} <span class="chip-n">${n}</span></button>`;
       }).join('')}
+      ${artN ? `<button class="chip" data-act="lib-filter" data-f="art" aria-pressed="${S.libFilter === 'art'}">Art <span class="chip-n">${artN}</span></button>` : ''}
     </div>
-    ${list.length ? `<ul class="grid">${list.map(tile).join('')}</ul>` : '<p class="muted">Nothing here yet.</p>'}
+    ${S.libFilter === 'art' ? artGallery() : list.length ? `<ul class="grid">${list.map(tile).join('')}</ul>` : '<p class="muted">Nothing here yet.</p>'}
     <div class="below"><button class="btn" data-act="scan" data-mode="shelf">Scan more of my shelf</button></div>`;
 }
 
@@ -458,6 +526,7 @@ function openBook(input) {
   const token = {};
   const r = existing ? openRequestFor(existing.id) : null;
   let body = bookHead(b);
+  if (existing) body += `<div id="art-slot">${artCards(existing.id)}</div>`;
   if (r) body += `<div class="req-banner">${pill(r.status)} <span class="small">${esc(FMT[r.format_pref])} · asked ${fmtDate(r.created_at)}</span></div>`;
 
   if (isParent()) {
@@ -466,7 +535,8 @@ function openBook(input) {
     body += `
       <div class="field"><span class="label">Where is it?</span>${seg('shelf', b.shelf, [['own', 'I own it'], ['want', 'Wishlist'], ['borrowed', 'Borrowed']])}</div>
       ${b.shelf === 'own' ? `<div class="field"><span class="label">My copy is</span>${seg('format', b.format, [['hardcover', 'Hardcover'], ['paperback', 'Paperback']])}</div>` : ''}
-      <div class="field"><span class="label">Reading</span>${seg('reading_status', b.reading_status, [['none', 'Not started'], ['reading', 'Reading'], ['read', 'Read'], ['dnf', 'Did not finish']])}</div>
+      <div class="field"><span class="label">Reading</span>${seg('reading_status', b.reading_status, [['none', 'Not started'], ['reading', 'Reading'], ['read', 'Read'], ['dnf', 'Did not finish']])}
+        ${!isDemo && !artFor(b.id).length ? '<span class="hint small">Start or finish this book and you\'ll get a picture made just for it.</span>' : ''}</div>
       <div class="field">
         <span class="label" id="rating-label">My rating</span>
         <div class="rating-row">
@@ -768,7 +838,19 @@ function renderHerBooks() {
       ${want.length ? `<ul class="rows">${want.map(row).join('')}</ul>` : '<p class="muted">Empty for now.</p>'}</section>
     ${reading.length ? `<section class="group"><h3>Reading now</h3><ul class="rows">${reading.map(row).join('')}</ul></section>` : ''}
     <section class="group"><h3>Owns <span class="count">${own.length}</span></h3>
-      ${own.length ? `<ul class="rows compact">${own.map(row).join('')}</ul>` : '<p class="muted">Nothing scanned in yet.</p>'}</section>`;
+      ${own.length ? `<ul class="rows compact">${own.map(row).join('')}</ul>` : '<p class="muted">Nothing scanned in yet.</p>'}</section>
+    ${isDemo ? '' : `<section class="group"><h3>Her book art <span class="count">${readyArt().length}</span></h3>${artProblems()}${artGallery()}</section>`}`;
+}
+
+// Pictures that failed, hit the limit, or got stuck, so Dad can retry them.
+function artProblems() {
+  const bad = S.art.filter((a) => ['failed', 'capped'].includes(a.status)
+    || (['pending', 'working'].includes(a.status) && Date.now() - new Date(a.updated_at).getTime() > STUCK_MS));
+  if (!bad.length) return '';
+  return `<ul class="rows">${bad.map((a) => `<li class="row"><div class="row-main">
+    <span class="row-title">${esc(a.title)} <span class="muted small">(${MILESTONE[a.milestone].toLowerCase()})</span></span>
+    <span class="muted small">${esc(a.status === 'capped' ? 'Over the monthly limit' : a.status === 'failed' ? `Failed${a.error ? `: ${a.error}` : ''}` : 'Stuck')}</span>
+    <button class="btn small" data-act="retry-art" data-id="${a.id}">Try again</button></div></li>`).join('')}</ul>`;
 }
 
 /* ============================ scanner ============================ */
@@ -972,6 +1054,13 @@ const ACTIONS = {
   'ask': (el) => openAsk(bookById(el.dataset.id)),
   'ask-new': () => openAsk(S.sheetBook),
   'review': (el) => openReview(el.dataset.id),
+  'open-art': (el) => openArt(el.dataset.id),
+  async 'retry-art'(el) {
+    el.disabled = true;
+    await db.retryArt(el.dataset.id);
+    toast('Trying that picture again');
+    await refresh({ quiet: true });
+  },
 
   async 'add-new'(el) {
     const patch = { shelf: el.dataset.shelf };
@@ -991,6 +1080,12 @@ const ACTIONS = {
     const saved = await db.updateBook(b.id, patch);
     Object.assign(bookById(b.id) || {}, saved);
     S.sheetBook = saved;
+    if (!isDemo && ['reading', 'read'].includes(patch.reading_status) && b.reading_status !== patch.reading_status) {
+      S.art = await db.art().catch(() => S.art);
+      const fresh = S.art.find((a) => a.book_id === b.id && a.milestone === (patch.reading_status === 'reading' ? 'start' : 'finish')
+        && ['pending', 'working'].includes(a.status));
+      if (fresh) toast(patch.reading_status === 'reading' ? 'Happy reading! Your picture is being painted.' : 'You finished it! A new picture is on its way.');
+    }
     render();
     openBook(saved);
   },

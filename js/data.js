@@ -43,6 +43,13 @@ async function makeReal() {
     async requests() { return ok(await sb.from('requests').select('*').order('created_at', { ascending: false })); },
     async createRequest(r) { return ok(await sb.from('requests').insert(r).select().single()); },
     async updateRequest(id, patch) { return ok(await sb.from('requests').update(patch).eq('id', id).select().single()); },
+    async art() { return ok(await sb.from('book_art').select('id, book_id, milestone, status, title, caption, storage_path, created_at, updated_at').order('created_at', { ascending: false })); },
+    async artUrls(paths) {
+      if (!paths.length) return {};
+      const data = ok(await sb.storage.from('book-art').createSignedUrls(paths, 3600));
+      return Object.fromEntries(data.filter((d) => d.signedUrl).map((d) => [d.path, d.signedUrl]));
+    },
+    async retryArt(id) { ok(await sb.rpc('retry_art', { p_art_id: id })); },
     async savePush(s) { ok(await sb.rpc('save_push_subscription', { p_endpoint: s.endpoint, p_p256dh: s.p256dh, p_auth: s.auth })); },
     async notify(requestId) {
       try { await sb.functions.invoke('notify', { body: { request_id: requestId } }); } catch (e) { console.warn('notify failed', e); }
@@ -58,6 +65,7 @@ async function makeReal() {
       channel = sb.channel('book-nook')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'requests' }, cb)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'books' }, cb)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'book_art' }, cb)
         .subscribe();
     },
   };
@@ -154,6 +162,9 @@ function makeDemo() {
       }
       Object.assign(r, patch); changed(); return clone(r);
     },
+    async art() { return []; },
+    async artUrls() { return {}; },
+    async retryArt() {},
     async savePush() {},
     async notify() {},
     async resolveLink() { return {}; },
