@@ -95,7 +95,9 @@ function toast(msg) {
 
 function friendly(e) {
   const m = String(e?.message || e || '');
-  if (/not_invited|Database error saving new user/i.test(m)) return "That email isn't on Book Nook's invite list.";
+  if (/not_invited|Database error saving new user/i.test(m)) return "That username isn't on Book Nook's invite list. Ask Dad.";
+  if (/bad_username/.test(m)) return 'Usernames are 2–30 letters or numbers (dots, dashes and underscores are OK too).';
+  if (/should be at least|weak/i.test(m)) return 'Passwords need at least 8 characters.';
   if (/Invalid login credentials/i.test(m)) return 'Wrong email or password.';
   if (/already registered|already been registered/i.test(m)) return 'That email already has a login. Tap Sign in instead.';
   if (/confirm_email|Email not confirmed/i.test(m)) return 'That login still needs its email confirmed. Ask Dad to switch off email confirmation in Supabase.';
@@ -104,6 +106,15 @@ function friendly(e) {
   if (/Failed to fetch|NetworkError|network/i.test(m)) return "Can't reach the internet right now. Try again in a moment.";
   if (/Password should be/i.test(m)) return m;
   return 'Something went wrong. Please try again.';
+}
+
+// Usernames become an internal address on the reserved .invalid domain (it can never
+// receive mail). Anything containing @ is used as a real email.
+function loginToEmail(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s.includes('@')) return s;
+  if (!/^[a-z0-9._-]{2,30}$/.test(s)) throw new Error('bad_username');
+  return `${s}@booknook.invalid`;
 }
 
 async function act(fn) {
@@ -849,6 +860,18 @@ function openSettings() {
       <p class="muted small">This is a practice copy. Nothing is saved online.</p>
       <div class="decide"><button class="btn" data-act="demo-switch">Switch to ${isParent() ? R() : P()}'s view</button>
       <button class="btn ghost" data-act="demo-reset" data-confirm="Tap again to reset">Reset demo</button></div></section>` : ''}
+    ${isDemo ? '' : `<section class="group"><h3>Password</h3>
+      <form data-form="my-password" class="stack">
+        <label class="field"><span class="label">New password for me</span>
+          <input type="password" name="pw" autocomplete="new-password" minlength="8" required></label>
+        <button class="btn" type="submit">Change my password</button>
+      </form>
+      ${isParent() ? `<form data-form="reader-password" class="stack">
+        <label class="field"><span class="label">Forgot hers? Set a new password for ${esc(R())}</span>
+          <input type="password" name="pw" autocomplete="new-password" minlength="8" required></label>
+        <button class="btn" type="submit">Set ${esc(R())}'s password</button>
+      </form>` : `<p class="muted small">Forgot your password? ${esc(P())} can set a new one for you.</p>`}
+    </section>`}
     <div class="actions"><button class="btn ghost" data-act="sign-out">Sign out</button></div>`, { label: 'Settings' });
 }
 
@@ -863,13 +886,13 @@ function showLogin(msg = '') {
     <h2>Welcome to Book Nook</h2>
     <p class="muted">Your books, your wishlist, and a quick way to ask for the next one.</p>
     <form data-form="login" class="stack">
-      <label class="field"><span class="label">Email</span><input type="email" name="email" autocomplete="username" required></label>
+      <label class="field"><span class="label">Username</span><input type="text" name="login" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
       <label class="field"><span class="label">Password</span><input type="password" name="password" autocomplete="current-password" minlength="8" required></label>
       <p id="login-msg" class="error" role="alert">${esc(msg)}</p>
       <button class="btn primary big" type="submit" value="in">Sign in</button>
       <button class="btn ghost" type="submit" value="up">First time? Create my login</button>
     </form>
-    ${isDemo ? '<p class="hint">Demo mode: any email and password will work.</p>' : '<p class="muted small">Logins are invite-only.</p>'}
+    ${isDemo ? '<p class="hint">Demo mode: any username and password will work.</p>' : '<p class="muted small">Logins are invite-only.</p>'}
   </section>`;
 }
 
@@ -1079,7 +1102,7 @@ const FORMS = {
     const btns = form.querySelectorAll('button');
     btns.forEach((b) => { b.disabled = true; });
     try {
-      const email = String(fd.get('email')).trim().toLowerCase();
+      const email = loginToEmail(fd.get('login'));
       if (submitter?.value === 'up') await db.signUp(email, fd.get('password'));
       else await db.signIn(email, fd.get('password'));
       await start();
@@ -1099,6 +1122,16 @@ const FORMS = {
     await openIsbn(isbn);
   },
   async ask(form) { await submitAsk(form); },
+  async 'my-password'(form) {
+    await db.changePassword(new FormData(form).get('pw'));
+    form.reset();
+    toast('Your password is changed');
+  },
+  async 'reader-password'(form) {
+    await db.resetReaderPassword(new FormData(form).get('pw'));
+    form.reset();
+    toast(`Done. Tell ${R()} her new password.`);
+  },
   async ordered(form) {
     const fd = new FormData(form);
     const price = fd.get('price') ? Number(fd.get('price')) : null;

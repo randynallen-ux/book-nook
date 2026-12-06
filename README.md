@@ -7,4 +7,4 @@ A small home-screen web app for one family: a teen tracks the books she owns, wa
 - **Book info:** Open Library and Google Books, keyed by ISBN.
 - **Demo:** open the app with `?demo` for a practice copy stored only in the browser.
 
-Logins are invite-only: add an email to `public.allowed_members` (role `parent` or `reader`) before that person creates a login.
+Logins are invite-only and use usernames: add `username@booknook.invalid` (or a real email) to `public.allowed_members` with role `parent` or `reader` before that person creates a login. The `.invalid` domain never receives mail, so the parent resets the reader's password from Settings (edge function `reset-password`).

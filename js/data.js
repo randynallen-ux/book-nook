@@ -24,6 +24,11 @@ async function makeReal() {
       if (!data.session) throw new Error('confirm_email');
     },
     async signOut() { if (channel) sb.removeChannel(channel); channel = null; await sb.auth.signOut(); },
+    async changePassword(pw) { ok(await sb.auth.updateUser({ password: String(pw) })); },
+    async resetReaderPassword(pw) {
+      const { data, error } = await sb.functions.invoke('reset-password', { body: { password: String(pw) } });
+      if (error || data?.error) throw new Error(data?.error || error.message);
+    },
     async me() {
       const { data: { user } } = await sb.auth.getUser();
       return ok(await sb.from('profiles').select('*').eq('id', user.id).single());
