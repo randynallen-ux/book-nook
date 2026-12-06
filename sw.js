@@ -1,0 +1,61 @@
+// Book Nook service worker: offline shell, push notifications.
+const CACHE = 'booknook-v1';
+const SHELL = [
+  './', './index.html', './css/app.css', './manifest.webmanifest',
+  './js/app.js', './js/books.js', './js/data.js', './js/scanner.js', './js/push.js', './js/config.js',
+  './icons/icon-192.png', './icons/badge-96.png',
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil((async () => {
+    for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
+    await self.clients.claim();
+  })());
+});
+
+// Network first for our own files (so updates show up right away), cache as fallback offline.
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  e.respondWith((async () => {
+    try {
+      const res = await fetch(req);
+      if (res.ok) (await caches.open(CACHE)).put(req, res.clone());
+      return res;
+    } catch {
+      return (await caches.match(req, { ignoreSearch: true })) || (await caches.match('./index.html'));
+    }
+  })());
+});
+
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data.json(); } catch { d = { title: 'Book Nook', body: e.data?.text() || '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Book Nook', {
+    body: d.body || '',
+    icon: './icons/icon-192.png',
+    badge: './icons/badge-96.png',
+    tag: d.tag || undefined,
+    data: { tab: d.tab || '' },
+  }));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const tab = e.notification.data?.tab || '';
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) {
+      if (new URL(w.url).origin === location.origin) {
+        await w.focus();
+        w.postMessage({ tab });
+        return;
+      }
+    }
+    await self.clients.openWindow(`./${tab ? '#' + tab : ''}`);
+  })());
+});
