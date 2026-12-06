@@ -1,6 +1,8 @@
-// The Christmas opening. A chest sealed by the Kingdom of Ilya (a nod to Powerless),
-// two small trials (Sight, then Wits), then Dad's letter and the book-money purse.
-// Everything is drawn in code: no images, nothing to download.
+// The Christmas opening, set in the world of Lauren Roberts' Powerless trilogy (her
+// favorite): a chest sealed by the crown of Ilya, three trials echoing the Purging Trials
+// (Loot Alley, Plummet Mount, the maze in the Bowl), then Dad's letter and the book purse.
+// Everything is drawn and synthesized in code: no images or audio files.
+import { sfx } from './intro-audio.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -10,8 +12,8 @@ const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { co
 const buzz = (p) => { try { navigator.vibrate?.(p); } catch { /* not supported */ } };
 const money = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 
-export const DEFAULT_WORD = 'ORDINARY';
-export const DEFAULT_RIDDLE = 'The kingdom hunts me for what I lack:\nno power in my blood, no gift at my back.\nYet I read a crowd and I win the fight.\nWhat does Ilya call me?';
+export const DEFAULT_WORD = 'DARLING';
+export const DEFAULT_RIDDLE = 'Sent to hunt her down, the prince gave her a name all his own.\nHe said it with a smirk,\nand she pretended to hate it, every time.\nWhat did he call her?';
 
 /* ------------------------------ artwork ------------------------------ */
 
@@ -56,9 +58,9 @@ function chestSVG() {
     <g clip-path="url(#ch-lidclip)"><rect x="52" y="40" width="10" height="52" fill="url(#ch-gold)"/><rect x="158" y="40" width="10" height="52" fill="url(#ch-gold)"/>
       <path d="M35 64Q110 52 185 64" fill="none" stroke="#1d0d09" stroke-opacity=".4" stroke-width="1.5"/></g>
     <rect x="31" y="86" width="158" height="8" rx="2" fill="url(#ch-gold)"/>
-    <path class="gem gem1" d="M85 61l6 7-6 7-6-7z" stroke="url(#ch-gold)" stroke-width="1.6"/>
-    <path class="gem gem2" d="M135 61l6 7-6 7-6-7z" stroke="url(#ch-gold)" stroke-width="1.6"/>
-    <path d="M110 55q0 5 5 5-5 0-5 5 0-5-5-5 5 0 5-5z" fill="url(#ch-gold)"/>
+    <path class="gem gem1" d="M82 61l6 7-6 7-6-7z" stroke="url(#ch-gold)" stroke-width="1.6"/>
+    <path class="gem gem2" d="M110 57l7 8-7 8-7-8z" stroke="url(#ch-gold)" stroke-width="1.6"/>
+    <path class="gem gem3" d="M138 61l6 7-6 7-6-7z" stroke="url(#ch-gold)" stroke-width="1.6"/>
   </g>
 </svg>`;
 }
@@ -135,6 +137,15 @@ function strangerSVG(t) {
   <path d="M120 133q20-18 40 0" stroke="${fold}" stroke-width="3.5" fill="none"/>
   ${clasps[t.clasp]}
 </svg>`;
+}
+
+function crestMark() {
+  return `<svg viewBox="0 0 64 64" width="84" height="84" aria-hidden="true">
+  <defs><linearGradient id="ic-foil" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6e2a8"/><stop offset=".5" stop-color="#c99a4b"/><stop offset="1" stop-color="#8a6326"/></linearGradient></defs>
+  <g fill="none" stroke="url(#ic-foil)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M38.5 7.5a13 13 0 1 0 12.8 18.6 10.4 10.4 0 1 1-12.8-18.6z" fill="url(#ic-foil)" stroke="none"/>
+    <path d="M7 43c8.5-4.2 17-3.9 25 1.3 8-5.2 16.5-5.5 25-1.3v13c-8.5-4.2-17-3.9-25 1.3-8-5.2-16.5-5.5-25-1.3z"/><path d="M32 44.3v13"/>
+  </g><path fill="url(#ic-foil)" d="M14 14q0 4 4 4-4 0-4 4 0-4-4-4 4 0 4-4z"/></svg>`;
 }
 
 function purseSVG() {
@@ -214,6 +225,52 @@ function coinBurst(from, count = 38) {
   }
 }
 
+/* ------------------------------ Plummet Mount ------------------------------ */
+
+// Lore questions for the climb. Only details confirmed by several sources.
+const TRIVIA = [
+  ['Where did Paedyn and Adena grow up, scraping by?', 'The Loot', ['Tando', 'Dor', 'The Sanctuary of Souls']],
+  ["What is Kai's power?", 'Wielder', ['Silencer', 'Telekinetic', 'Blink']],
+  ["What is Adena's power?", 'Phaser', ['Shifter', 'Hyper', 'Healer']],
+  ['What did Adena do for a living in the Loot?', 'Seamstress', ['Blacksmith', 'Baker', 'Healer']],
+  ["What is Jax's power?", 'Blink', ['Phaser', 'Brawny', 'Hyper']],
+  ["Under what name does Paedyn fight in Dor's ring?", 'Shadow', ['Silver', 'Viper', 'Wraith']],
+  ['What was Kai, before he was king?', 'The Enforcer', ['The Executioner', 'The Commander', 'The Silencer']],
+  ['Who won the Purging Trials?', 'Blair', ['Paedyn', 'Andy', 'Jax']],
+  ['What did Paedyn capture at the top of Plummet Mount?', 'The flag', ['A leather band', 'The crown', 'A dagger']],
+  ['What does Paedyn spin on her thumb when she is nervous?', "Her father's silver ring", ["Kai's Enforcer ring", "Kitt's ring", "Adena's thimble"]],
+  ['Which desert lies between Ilya and Dor?', 'The Scorches', ['The Shallows', 'The Whispers', 'The Sanctuary']],
+  ['What color are Kitt\'s eyes?', 'Green', ['Stormy gray', 'Ocean blue', 'Hazel']],
+  ['What is the arena west of the castle called?', 'The Bowl', ['The Pit', 'The Ring', 'The Hollow']],
+  ['What kind of Elite was Adam Gray, the father who raised Paedyn?', 'A Healer', ['A Psychic', 'A Silencer', 'A Wielder']],
+  ["What is Lenny's power?", 'Hyper', ['Blink', 'Phaser', 'Brawny']],
+  ["What is Blair's power?", 'Telekinesis', ['Fire and water', 'Shifting', 'Illusion']],
+  ['What does the crowd call Paedyn?', 'The Silver Savior', ['The Silver Shadow', 'The Ordinary Queen', 'The Loot Rat']],
+  ['What is the forest where the first Trial began?', 'The Whispers', ['The Scorches', 'The Shallows', 'Plummet Wood']],
+  ["What do Kai and Paedyn name their daughter?", 'Kit', ['Ava', 'Iris', 'Adena']],
+  ['What was King Edric\'s power?', 'Brawny', ['Wielder', 'Telekinetic', 'Volt']],
+];
+
+const LEDGES = [[66, 174], [212, 146], [92, 116], [196, 86], [120, 56], [150, 24]];
+function mountainSVG() {
+  const path = LEDGES.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join('');
+  return `<svg class="mount" viewBox="0 0 300 192" aria-hidden="true">
+  <defs>
+    <linearGradient id="mt-a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a3a5e"/><stop offset="1" stop-color="#1b1324"/></linearGradient>
+    <linearGradient id="mt-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c2140"/><stop offset="1" stop-color="#120c19"/></linearGradient>
+  </defs>
+  <path d="M0 192L48 96 84 132 118 70 150 104 196 62 246 120 270 98 300 140V192z" fill="url(#mt-b)" opacity=".8"/>
+  <path d="M10 192L150 14 290 192z" fill="url(#mt-a)" stroke="#5b4a70" stroke-width="1"/>
+  <path d="M150 14l-26 33 10-4 8 9 8-10 10 7 9-4 7 2z" fill="#e9e3f0" opacity=".85"/>
+  <path d="M60 150l30-14M210 160l-26-18M100 98l20-10M182 70l-14-8" stroke="#1b1324" stroke-width="2" opacity=".6"/>
+  <path d="${path}" fill="none" stroke="#dcb466" stroke-width="1.4" stroke-dasharray="2 5" stroke-linecap="round" opacity=".7"/>
+  ${LEDGES.slice(0, 5).map(([x, y]) => `<path d="M${x - 9} ${y + 3}h18" stroke="#8c7aa3" stroke-width="2.4" stroke-linecap="round"/>`).join('')}
+  <g class="mt-flag"><path d="M150 24V-4" stroke="#d8c7a0" stroke-width="2"/><path class="mt-pennant" d="M151 -4h22l-6 6 6 6h-22z" fill="#9b3352" stroke="#e8bf62" stroke-width="1"/></g>
+  <g class="mt-rival" style="transform:translate(${LEDGES[0][0] + 12}px,${LEDGES[0][1] - 6}px)"><circle r="6" fill="#5e1328" stroke="#e5859c" stroke-width="1.5"/><text y="-10" text-anchor="middle">BLAIR</text></g>
+  <g class="mt-you" style="transform:translate(${LEDGES[0][0] - 12}px,${LEDGES[0][1] - 6}px)"><circle r="8" fill="#e9eef6" opacity=".25"/><circle r="6" fill="#e9eef6" stroke="#fff" stroke-width="1.5"/><text y="-11" text-anchor="middle">YOU</text></g>
+</svg>`;
+}
+
 /* ------------------------------ the scenes ------------------------------ */
 
 export function playIntro({ name = 'there', from = 'Dad', note = '', word, riddle, purse = null, holidays = false, preview = false, onDone = () => {} }) {
@@ -222,13 +279,16 @@ export function playIntro({ name = 'there', from = 'Dad', note = '', word, riddl
   const RIDDLE = (riddle && riddle.trim()) || (WORD === DEFAULT_WORD ? DEFAULT_RIDDLE
     : `${from} chose this word just for you. Think of something only the two of you would know.`);
 
+  sfx.loadPref();
   const root = document.createElement('div');
   root.className = 'intro';
+  root.dataset.chest = 'hide';
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-label', `A gift for ${name}`);
   root.innerHTML = `<canvas class="intro-sky" aria-hidden="true"></canvas>
-    ${preview ? `<div class="intro-preview"><span>Preview</span><button type="button" data-i="skip">Next scene ›</button><button type="button" data-i="close">Close</button></div>` : ''}
+    <button type="button" class="intro-sound" data-i="sound" aria-pressed="${!sfx.muted}"></button>
+    ${preview ? `<div class="intro-preview"><span>Preview</span><button type="button" data-i="skip">Next ›</button><button type="button" data-i="close">Close</button></div>` : ''}
     <div class="intro-inner"><div class="intro-chest">${chestSVG()}</div><div class="intro-stage"></div></div>`;
   document.body.appendChild(root);
   document.documentElement.classList.add('intro-open');
@@ -236,7 +296,16 @@ export function playIntro({ name = 'there', from = 'Dad', note = '', word, riddl
   const stage = root.querySelector('.intro-stage');
   const chest = root.querySelector('.chest');
   const chestBox = root.querySelector('.intro-chest');
+  const soundBtn = root.querySelector('[data-i="sound"]');
+  const paintSound = () => {
+    soundBtn.setAttribute('aria-pressed', String(!sfx.muted));
+    soundBtn.setAttribute('aria-label', sfx.muted ? 'Sound is off. Turn sound on' : 'Sound is on. Turn sound off');
+    soundBtn.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/>${sfx.muted ? '<path d="m16 9.5 5 5M21 9.5l-5 5"/>' : '<path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>'}</svg>`;
+  };
+  paintSound();
+  soundBtn.addEventListener('click', () => { sfx.unlock(); sfx.setMuted(!sfx.muted); paintSound(); });
   const gem = (n, on = true) => chest.querySelector(`.gem${n}`).classList.toggle('lit', on);
+  const gems = (n) => [1, 2, 3].forEach((i) => gem(i, i <= n));
   const chestMode = (m) => { root.dataset.chest = m; };
 
   let run = 0;
@@ -250,38 +319,72 @@ export function playIntro({ name = 'there', from = 'Dad', note = '', word, riddl
     stage.classList.remove('out');
     stage.querySelector('h2')?.focus({ preventScroll: true });
   }
-  const tap = (sel) => new Promise((res) => stage.querySelector(sel).addEventListener('click', res, { once: true }));
+  const tap = (sel) => new Promise((res) => stage.querySelector(sel).addEventListener('click', () => { res(); sfx.tap(); }, { once: true }));
   const heading = (eyebrow, title) => `${eyebrow ? `<p class="intro-eyebrow">${eyebrow}</p>` : ''}<h2 tabindex="-1">${title}</h2><div class="intro-rule" aria-hidden="true"></div>`;
 
-  /* 1. The decree */
-  async function decree(id) {
-    chestMode('big'); gem(1, false); gem(2, false); chest.classList.remove('open', 'cracked');
-    await show(`${holidays ? `<p class="intro-merry">Merry Christmas, ${esc(name)}</p>` : ''}
-      ${heading('By royal decree · The Kingdom of Ilya', `Sealed for ${esc(name)}`)}
-      <p>This chest carries the King's own seal. The Elites swear only the gifted can open it.</p>
-      <p>Prove them wrong the way an Ordinary always has: with sharp eyes and a sharper mind.</p>
-      <button class="intro-btn" data-go>Begin the Trials</button>`);
+  /* 0. A quiet title card: the tap that lets the sound start. */
+  async function titleCard(id) {
+    chestMode('hide'); gems(0); chest.classList.remove('open', 'cracked');
+    await show(`<div class="intro-crestmark" aria-hidden="true">${crestMark()}</div>
+      ${holidays ? `<p class="intro-merry">Merry Christmas, ${esc(name)}</p>` : `<p class="intro-merry">For ${esc(name)}</p>`}
+      <p class="intro-whisper">Turn your sound on, and find somewhere cozy.</p>
+      <button class="intro-btn" data-go>Begin</button>`);
     await tap('[data-go]');
-    if (!alive(id)) return false;
-    return true;
+    sfx.unlock();
+    sfx.bed('night');
+    return alive(id);
   }
 
-  /* 2. The Trial of Sight */
+  /* 1. Cold open in the Loot. */
+  async function coldOpen(id) {
+    chestMode('hide');
+    const lines = [
+      'Loot Alley. Long past midnight.',
+      'Someone has left a chest in the shadows, with your name burned into the lid.',
+      'It carries the seal of the crown of Ilya. No Elite power will open it. Not a Phaser slipping through the wood. Not a Wielder borrowing every power in the street.',
+      'Only an Ordinary can. Someone who sees what others miss, and climbs where others fall.',
+    ];
+    await show(`<div class="intro-tale" aria-live="polite"></div><button class="intro-btn ghost intro-next" data-go hidden>Go to the chest</button>`);
+    const tale = stage.querySelector('.intro-tale');
+    const btn = stage.querySelector('[data-go]');
+    let hurry = false;
+    root.addEventListener('pointerdown', () => { hurry = true; }, { once: true });
+    for (const line of lines) {
+      if (!alive(id)) return false;
+      tale.insertAdjacentHTML('beforeend', `<p class="intro-line">${line}</p>`);
+      sfx.tick();
+      await wait(hurry || reduced() ? 500 : Math.max(2200, line.length * 48));
+    }
+    btn.hidden = false; btn.focus();
+    await tap('[data-go]');
+    if (!alive(id)) return false;
+    chestMode('big'); sfx.whoosh();
+    await show(`${heading('By order of the crown', `The Trials of ${esc(name)}`)}
+      <p>Three seals hold the lid shut. Three trials will break them: Loot Alley, Plummet Mount, and the maze in the Bowl.</p>
+      <p>Paedyn survived the Purging Trials with nothing but her wits. So can you.</p>
+      <button class="intro-btn" data-go>Enter the Trials</button>`);
+    await tap('[data-go]');
+    return alive(id);
+  }
+
+  /* 2. Trial I: Loot Alley. Read the stranger. */
   async function sight(id) {
-    chestMode('small'); gem(1, false);
-    await show(`${heading('The first trial', 'Sight')}
-      <p>Paedyn fooled a whole kingdom into believing she was a Psychic, just by noticing what everyone else missed.</p>
-      <p>Your turn. A stranger is waiting in the market. You'll only get a few seconds to study them.</p>
-      <button class="intro-btn" data-go>I'm ready</button>`);
+    chestMode('small'); gems(0);
+    await show(`${heading('The first trial · Loot Alley', 'Read them')}
+      <p>From the time she was five, Paedyn's father taught her to notice everything: a tan line, a faded ring, sand on a boot. It's how an Ordinary passed for a Psychic right under the Enforcer's nose.</p>
+      <p>A stranger lingers by the barrels. You have seconds before they notice you staring.</p>
+      <button class="intro-btn" data-go>Look</button>`);
     await tap('[data-go]');
     for (let round = 1; alive(id); round++) {
       const t = newStranger();
       chestMode('hide');
       const secs = round === 1 ? 9 : 11;
-      await show(`<h2 tabindex="-1" class="intro-small-h">Study the stranger</h2>
+      await show(`<h2 tabindex="-1" class="intro-small-h">Don't let them catch you looking</h2>
         <div class="intro-scene">${strangerSVG(t)}<div class="intro-timer" style="animation-duration:${secs}s"></div></div>
         <button class="intro-btn ghost" data-go>I've seen enough</button>`);
+      sfx.heartbeat(true, 84);
       await Promise.race([tap('[data-go]'), wait(secs * 1000)]);
+      sfx.heartbeat(false);
       if (!alive(id)) return false;
       chestMode('small');
       const asks = shuffle(Object.keys(Q)).slice(0, 3);
@@ -289,49 +392,127 @@ export function playIntro({ name = 'there', from = 'Dad', note = '', word, riddl
       for (let i = 0; i < asks.length; i++) {
         const k = asks[i];
         const opts = shuffle(Object.keys(Q[k].opts));
-        await show(`<p class="intro-eyebrow">What did you see? · ${i + 1} of 3</p>
+        await show(`<p class="intro-eyebrow">Your read · ${i + 1} of 3</p>
           <h2 tabindex="-1" class="intro-small-h">${Q[k].q}</h2>
           <div class="intro-choices">${opts.map((o) => `<button type="button" class="intro-choice" data-v="${o}">${Q[k].opts[o]}</button>`).join('')}</div>`);
-        const chosen = await new Promise((res) => stage.querySelector('.intro-choices').addEventListener('click', (e) => {
-          const b = e.target.closest('.intro-choice'); if (b) res(b);
-        }));
+        const chosen = await choose();
         if (!alive(id)) return false;
         const ok = chosen.dataset.v === String(t[k]);
         if (ok) right++;
-        stage.querySelectorAll('.intro-choice').forEach((b) => {
-          b.disabled = true;
-          if (b.dataset.v === String(t[k])) b.classList.add('right');
-          else if (b === chosen) b.classList.add('wrong');
-        });
-        chosen.insertAdjacentHTML('beforeend', `<span class="sr-only">${ok ? ' Correct' : ' Not quite'}</span>`);
-        buzz(ok ? 20 : [40, 60, 40]);
+        mark(chosen, String(t[k]), ok);
         await wait(1100);
         if (!alive(id)) return false;
       }
       if (right >= 2) {
-        gem(1);
-        buzz([30, 50, 90]);
-        await show(`${heading(`${right} of 3`, 'The crowd believes every word')}
-          <p>Not a power in sight, and they still think you read minds. The first seal is broken.</p>
-          <button class="intro-btn" data-go>On to the second trial</button>`);
+        gem(1); sfx.chime(); buzz([30, 50, 90]);
+        await show(`${heading(`${right} of 3 · The first seal breaks`, 'Not a power in sight')}
+          <p>And still the crowd swears you read minds. Somewhere above them, a prince with stormy gray eyes reaches for your power and finds nothing at all.</p>
+          <p>He's starting to wonder.</p>
+          <button class="intro-btn" data-go>On to Plummet Mount</button>`);
         await tap('[data-go]');
         return alive(id);
       }
-      await show(`${heading(`${right} of 3`, "The Enforcer's eyes narrow…")}
-        <p>Even Paedyn had off days. Another stranger is coming. Look closer this time.</p>
+      await show(`${heading(`${right} of 3`, 'They felt you staring')}
+        <p>Even Paedyn had to talk her way out of a bad read. Another stranger is coming. Look closer this time.</p>
         <button class="intro-btn" data-go>Try again</button>`);
       await tap('[data-go]');
     }
     return false;
   }
 
-  /* 3. The Trial of Wits: a rune lock */
+  const choose = () => new Promise((res) => stage.querySelector('.intro-choices').addEventListener('click', (e) => {
+    const b = e.target.closest('.intro-choice'); if (b && !b.disabled) res(b);
+  }));
+  function mark(chosen, correct, ok) {
+    stage.querySelectorAll('.intro-choice').forEach((b) => {
+      b.disabled = true;
+      if (b.dataset.v === correct) b.classList.add('right');
+      else if (b === chosen) b.classList.add('wrong');
+    });
+    chosen.insertAdjacentHTML('beforeend', `<span class="sr-only">${ok ? ' Correct' : ' Not quite'}</span>`);
+    if (ok) sfx.right(); else sfx.wrong();
+    buzz(ok ? 20 : [40, 60, 40]);
+  }
+
+  /* 3. Trial II: Plummet Mount. A lore climb against Blair. */
+  let pool = shuffle(TRIVIA);
+  const nextQ = () => { if (!pool.length) pool = shuffle(TRIVIA); return pool.pop(); };
+  async function plummet(id) {
+    chestMode('small'); gems(1);
+    sfx.bed('tense');
+    await show(`${heading('The second trial · Plummet Mount', 'Take the flag')}
+      <p>One flag waits at the summit, and Blair Archer wants it every bit as badly as you do.</p>
+      <p>Prove you know Ilya better than any Elite. Every right answer is a handhold. Every wrong one, you slip.</p>
+      <button class="intro-btn" data-go>Climb</button>`);
+    await tap('[data-go]');
+    for (let attempt = 0; alive(id); attempt++) {
+      const won = await climb(id, 11000 + attempt * 5000);
+      if (!alive(id)) return false;
+      if (won) {
+        gem(2); sfx.chime(); buzz([30, 50, 90]);
+        await show(`${heading('The second seal breaks', 'The flag is yours')}
+          <p>Just like Paedyn on Plummet Mount. Somewhere below the summit, a certain Enforcer is trying very hard not to smile.</p>
+          <p>The dimples give him away.</p>
+          <button class="intro-btn" data-go>Into the Bowl</button>`);
+        await tap('[data-go]');
+        return alive(id);
+      }
+      await show(`${heading('So close', 'Blair got there first')}
+        <p>Telekinesis is cheating, if you ask anyone from the Loot. Catch your breath and climb again.</p>
+        <button class="intro-btn" data-go>Climb again</button>`);
+      await tap('[data-go]');
+    }
+    return false;
+  }
+  async function climb(id, rivalMs) {
+    chestMode('hide');
+    await show(`<h2 tabindex="-1" class="sr-only">Plummet Mount: reach the flag before Blair</h2>
+      <div class="intro-mount">${mountainSVG()}</div>
+      <p class="intro-status" aria-live="polite"></p>
+      <div class="intro-q"></div>`);
+    const svg = stage.querySelector('.mount');
+    const you = svg.querySelector('.mt-you'), rival = svg.querySelector('.mt-rival');
+    const status = stage.querySelector('.intro-status');
+    const qBox = stage.querySelector('.intro-q');
+    const place = (el, i, dx) => { const [x, y] = LEDGES[i]; el.style.transform = `translate(${x + dx}px,${y - 6}px)`; };
+    let me = 0, her = 0, over = false, finish;
+    const result = new Promise((res) => { finish = res; });
+    const say = () => { status.textContent = `You: ledge ${me} of 5 · Blair: ledge ${her} of 5`; };
+    say();
+    const end = (won) => { if (over) return; over = true; clearInterval(timer); finish(won); };
+    const timer = setInterval(() => {
+      if (!alive(id) || over) { clearInterval(timer); return; }
+      her = Math.min(5, her + 1); place(rival, her, 12); sfx.tick(); say();
+      if (her >= 5) { status.textContent = 'Blair reaches the flag…'; setTimeout(() => end(false), 900); }
+    }, rivalMs);
+    while (!over && alive(id)) {
+      const [q, right, wrongs] = nextQ();
+      const opts = shuffle([right, ...wrongs]);
+      qBox.innerHTML = `<h3 class="intro-qh">${q}</h3><div class="intro-choices">${opts.map((o) => `<button type="button" class="intro-choice" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
+      const chosen = await Promise.race([choose(), result.then(() => null)]);
+      if (!chosen || over || !alive(id)) break;
+      const ok = chosen.dataset.v === right;
+      mark(chosen, right, ok);
+      if (ok) { me++; place(you, me, -12); } else if (me > 0) { me--; place(you, me, -12); }
+      say();
+      if (me >= 5) {
+        svg.classList.add('won'); sfx.chime(true);
+        status.textContent = 'You reach the summit first!';
+        await wait(1400);
+        end(true); break;
+      }
+      await wait(ok ? 750 : 1300);
+    }
+    return result;
+  }
+
+  /* 4. Trial III: the maze in the Bowl. The rune lock. */
   async function wits(id) {
-    chestMode('small'); gem(1);
+    chestMode('small'); gems(2);
     const L = WORD.length;
     const rings = WORD.split('').map((ch) => {
-      const pool = shuffle('ABCDEFGHIJKLMNOPRSTUVWY'.split('').filter((x) => x !== ch)).slice(0, 5);
-      const letters = shuffle([ch, ...pool]);
+      const pool2 = shuffle('ABCDEFGHIJKLMNOPRSTUVWY'.split('').filter((x) => x !== ch)).slice(0, 5);
+      const letters = shuffle([ch, ...pool2]);
       let at = Math.floor(Math.random() * letters.length);
       if (letters[at] === ch) at = (at + 1) % letters.length;
       return { ch, letters, at, locked: false };
@@ -344,39 +525,47 @@ export function playIntro({ name = 'there', from = 'Dad', note = '', word, riddl
         <button type="button" class="ring-btn" data-step="1" aria-label="Ring ${i + 1}: next rune" ${r.locked ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
       </div>`;
     };
-    await show(`${heading('The second trial', 'Wits')}
+    sfx.bed('night');
+    await show(`${heading('The final trial · The Bowl', 'The maze')}
+      <p>The crowd roars from the stands as the hedges shift and close behind you. Left, right, left again, until the walls finally open onto the heart of the maze.</p>
+      <p>There's no prisoner waiting at the center this time. Only a lock of runes, and one last riddle.</p>
+      <button class="intro-btn" data-go>Step into the center</button>`);
+    await tap('[data-go]');
+    if (!alive(id)) return false;
+    await show(`<div class="intro-hedge">
+      <h2 tabindex="-1" class="intro-small-h">The heart of the maze</h2>
       <blockquote class="intro-riddle">${esc(RIDDLE)}</blockquote>
       <p class="intro-hint">Turn the rings to spell the answer.</p>
       <div class="rings" style="--n:${L}">${rings.map(ringHTML).join('')}</div>
       <p class="intro-msg" aria-live="polite"></p>
       <button class="intro-btn" data-go>Turn the key</button>
-      <p class="sr-only" aria-live="polite" data-read></p>`);
+      <p class="sr-only" aria-live="polite" data-read></p></div>`);
     const box = stage.querySelector('.rings');
     const msg = stage.querySelector('.intro-msg');
     const read = stage.querySelector('[data-read]');
     const current = () => rings.map((r) => r.letters[r.at]).join('');
     const paint = (i) => { box.children[i].outerHTML = ringHTML(rings[i], i); };
-    const step = (i, d) => {
-      const r = rings[i]; if (r.locked) return;
-      r.at = (r.at + d + r.letters.length) % r.letters.length;
-      paint(i);
-      read.textContent = `Ring ${i + 1}: ${r.letters[r.at]}`;
-      buzz(8);
-      if (current() === WORD) solved();
-    };
-    let done, tries = 0;
+    let done, tries = 0, isSolved = false;
     const finished = new Promise((res) => { done = res; });
-    let isSolved = false;
     async function solved() {
       if (isSolved) return; isSolved = true;
       box.classList.add('solved');
       msg.textContent = 'The runes blaze to life…';
       stage.querySelector('[data-go]').disabled = true;
+      sfx.chime(true);
       buzz([20, 40, 20, 40, 120]);
-      await wait(reduced() ? 300 : 1500);
-      gem(2);
+      await wait(reduced() ? 300 : 1600);
+      gem(3);
       done(true);
     }
+    const step = (i, d) => {
+      const r = rings[i]; if (r.locked || isSolved) return;
+      r.at = (r.at + d + r.letters.length) % r.letters.length;
+      paint(i);
+      read.textContent = `Ring ${i + 1}: ${r.letters[r.at]}`;
+      sfx.tick(); buzz(8);
+      if (current() === WORD) solved();
+    };
     box.addEventListener('click', (e) => {
       const b = e.target.closest('.ring-btn'); if (!b) return;
       step(+b.closest('.ring').dataset.r, +b.dataset.step);
@@ -386,7 +575,6 @@ export function playIntro({ name = 'there', from = 'Dad', note = '', word, riddl
     box.addEventListener('pointerdown', (e) => {
       const win = e.target.closest('.ring-win'); if (!win) return;
       drag = { i: +win.closest('.ring').dataset.r, y: e.clientY };
-      win.setPointerCapture?.(e.pointerId);
     });
     box.addEventListener('pointermove', (e) => {
       if (!drag) return;
@@ -401,15 +589,15 @@ export function playIntro({ name = 'there', from = 'Dad', note = '', word, riddl
       if (current() === WORD) { solved(); return; }
       tries++;
       box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake');
-      buzz([60, 40, 60]);
+      sfx.wrong(); buzz([60, 40, 60]);
       if (tries === 1) { msg.textContent = "The lock doesn't budge. Read the riddle again."; return; }
-      const free = rings.map((r, i) => (!r.locked ? i : -1)).filter((i) => i >= 0 && rings[i].letters[rings[i].at] !== rings[i].ch);
+      const free = rings.map((r, i) => (!r.locked && r.letters[r.at] !== r.ch ? i : -1)).filter((i) => i >= 0);
       const i = free[0] ?? -1;
       if (i >= 0) {
         rings[i].at = rings[i].letters.indexOf(rings[i].ch);
         rings[i].locked = true;
         paint(i);
-        msg.textContent = tries === 2 ? 'A rune glows on its own. Someone is helping you…' : 'Another rune burns gold.';
+        msg.textContent = tries === 2 ? 'A rune glows on its own. Someone in the stands is on your side…' : 'Another rune burns gold.';
         if (current() === WORD) solved();
       }
     });
@@ -417,30 +605,34 @@ export function playIntro({ name = 'there', from = 'Dad', note = '', word, riddl
     return alive(id);
   }
 
-  /* 4. The unlock */
+  /* 5. The unlock */
   async function unlock(id) {
-    gem(1); gem(2);
+    gems(3);
     chestMode('big');
+    sfx.stopBed(1.2);
     await show('');
-    await wait(reduced() ? 100 : 700);
+    await wait(reduced() ? 100 : 900);
     if (!alive(id)) return false;
     chest.classList.add('cracked');
-    buzz([30, 30, 30]);
+    sfx.crack(); buzz([30, 30, 30]);
     await wait(reduced() ? 100 : 900);
     chest.classList.add('open');
-    buzz([60, 40, 160]);
-    await wait(reduced() ? 50 : 350);
+    sfx.thud(); buzz([60, 40, 160]);
+    await wait(reduced() ? 50 : 300);
+    sfx.chime(true); sfx.coins(18);
     coinBurst(chestBox);
-    await wait(reduced() ? 100 : 1300);
+    sfx.bed('warm');
+    await wait(reduced() ? 100 : 1400);
     if (!alive(id)) return false;
-    await show(`${heading('Both seals broken', `Well done, ${esc(name)}`)}
-      <p>${note ? 'Inside, on top of a pile of gold, there is a letter with your name on it.' : 'Inside, the chest is full of gold.'}</p>
+    await show(`${heading('Three trials · Three seals', `Well done, ${esc(name)}`)}
+      <p>No Elite power opened this chest. You did.</p>
+      <p>${note ? 'Inside, on a bed of gold, a letter waits, in handwriting you know better than any prince\'s.' : 'Inside, the chest is full of gold.'}</p>
       <button class="intro-btn" data-go>${note ? 'Read the letter' : 'Look inside'}</button>`);
     await tap('[data-go]');
     return alive(id);
   }
 
-  /* 5. Dad's letter */
+  /* 6. Dad's letter */
   async function letter(id) {
     if (!note) return true;
     chest.classList.add('open', 'cracked');
@@ -456,7 +648,7 @@ export function playIntro({ name = 'there', from = 'Dad', note = '', word, riddl
     return alive(id);
   }
 
-  /* 6. The purse */
+  /* 7. The purse */
   async function purseScene(id) {
     if (!purse) return true;
     chest.classList.add('open', 'cracked');
@@ -464,15 +656,16 @@ export function playIntro({ name = 'there', from = 'Dad', note = '', word, riddl
     const total = purse.total;
     await show(`<p class="intro-eyebrow">Beneath the letter</p>
       ${purseSVG()}
-      <h2 tabindex="-1" class="sr-only">${money(total)} gold crowns: $${money(total)} to spend on books</h2>
+      <h2 tabindex="-1" class="sr-only">${money(total)} gold coins: $${money(total)} to spend on books</h2>
       <div class="purse-amt" aria-hidden="true"><span data-count>0</span></div>
-      <p class="purse-unit" aria-hidden="true">gold crowns</p>
+      <p class="purse-unit" aria-hidden="true">gold coins</p>
       <div class="intro-rule" aria-hidden="true"></div>
       <p class="purse-real">That's <strong>$${money(total)}</strong> to spend on books, from ${esc(from)}.</p>
       <p>Ask for any book in Book Nook. When ${esc(from)} orders it, it comes out of your purse, and you'll always see how much is left.</p>
       <button class="intro-btn" data-go>Enter Book Nook</button>`);
     const el = stage.querySelector('[data-count]');
     const dur = reduced() ? 0 : 1800, t0 = performance.now();
+    sfx.coins(22);
     await new Promise((res) => {
       const tick = (t) => {
         const k = dur ? Math.min(1, (t - t0) / dur) : 1;
@@ -481,18 +674,19 @@ export function playIntro({ name = 'there', from = 'Dad', note = '', word, riddl
       };
       requestAnimationFrame(tick);
     });
-    if (alive(id)) { coinBurst(stage.querySelector('.purse-art'), 18); buzz([20, 30, 20]); }
+    if (alive(id)) { coinBurst(stage.querySelector('.purse-art'), 18); sfx.chime(); buzz([20, 30, 20]); }
     await tap('[data-go]');
     return alive(id);
   }
 
-  const scenes = [decree, sight, wits, unlock, letter, purseScene];
+  const scenes = [titleCard, coldOpen, sight, plummet, wits, unlock, letter, purseScene];
   let idx = -1;
   let closed = false;
   function close(completed) {
     if (closed) return; closed = true;
     run++;
     stopSky();
+    sfx.stopAll();
     root.classList.add('leaving');
     document.documentElement.classList.remove('intro-open');
     setTimeout(() => root.remove(), reduced() ? 0 : 600);
@@ -501,15 +695,12 @@ export function playIntro({ name = 'there', from = 'Dad', note = '', word, riddl
   async function goTo(i) {
     idx = i;
     const id = ++run;
+    sfx.heartbeat(false);
     if (i >= scenes.length) { close(true); return; }
     const ok = await scenes[i](id);
     if (ok && id === run) goTo(i + 1);
   }
-  root.querySelector('[data-i="skip"]')?.addEventListener('click', () => {
-    if (idx === 2) gem(2);
-    if (idx === 1) gem(1);
-    goTo(idx + 1);
-  });
+  root.querySelector('[data-i="skip"]')?.addEventListener('click', () => { sfx.unlock(); goTo(idx + 1); });
   root.querySelector('[data-i="close"]')?.addEventListener('click', () => close(false));
   goTo(0);
 }

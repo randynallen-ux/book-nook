@@ -128,7 +128,7 @@ function makeDemo() {
       books,
       notes: {},
       quotes: [], recaps: [], surprises: [], goal: null, welcomeSeen: null, welcomeNote: 'Merry Christmas! Happy reading. Love, Dad',
-      purseTotal: 200, purseStart: new Date(Date.now() - 864e5).toISOString(), puzzleWord: 'ORDINARY',
+      purseTotal: 200, purseStart: new Date(Date.now() - 864e5).toISOString(), puzzleWord: null,
       puzzleRiddle: null,
       requests: [{
         id: uid(), reader_id: KID, book_id: iron.id, format_pref: 'hardcover', isbn13: '9781649374172',
