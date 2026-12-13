@@ -12,14 +12,15 @@ const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
-// Added to every scene. Tested on 2026-12-12: flat shapes, the art's own dark gaps as outlines.
-const FLAT = "Flat illustration made for a color-by-number coloring app: bold, clean shapes with crisp hard edges, every area a single solid flat color, no gradients, no soft shading, no texture, no brushstrokes, no noise. Shadows and highlights are drawn as separate flat shapes. A limited palette of about 20 clearly different colors. Rich detail with many distinct shapes, every object readable. Elegant young-adult fantasy storybook mood, not childish, not cartoon. No text, no letters, no signature, no watermark.";
+// Added to every scene. Detailed style (2026-12-12), made to match Happy Color: 3-4 flat shading
+// tones per object, dense detail. The phone cuts it at 2200 px wide into about 900-3,000 shapes.
+const STYLE = "Highly detailed flat vector illustration made for an adult color-by-number app. Every object is shaded with three or four flat tone steps (highlight, light, mid-tone, shadow), each step a separate hard-edged solid shape, like cel shading or a stained-glass mosaic. Dense, intricate detail across the whole picture, including the background: ornamental patterns on fabric and stone, individual leaves and petals, separate bricks, cobblestones and roof tiles, folds in cloth, hair drawn as many separate locks. Hundreds of small distinct shapes, none smaller than a fingertip would be on a phone screen. About 35 colors in harmonious families. No gradients, no texture, no noise, no brushstrokes. Elegant young-adult fantasy storybook mood, not childish. No text, no letters, no signature, no watermark.";
 
-const SYSTEM = `You design pages for a color-by-number game inside a teenage girl's reading journal app. She loves young-adult fantasy and romantasy and colors hundreds of pages a month, so pages should feel special and varied. An image generator draws each page as flat vector art; the app adds a fixed style paragraph (flat shapes, about 20 colors, no text), so you only describe the scene.
+const SYSTEM = `You design pages for a color-by-number game inside a teenage girl's reading journal app. She loves young-adult fantasy and romantasy and colors hundreds of pages a month, so pages should feel special and varied. An image generator draws each page as detailed, shaded flat vector art; the app adds a fixed style paragraph (dense detail, flat shading tones, about 35 colors, no text), so you only describe the scene.
 
 A great page:
-- One clear scene with a strong focal point and plenty of distinct objects to color: architecture, plants, fabric, creatures, props, sky. Portrait orientation (4:5).
-- Characters from a book are described visually (age, hair, clothing, signature items, companions) because the image model does not know the book. Show them at a distance, from behind, or in profile rather than as close-up faces; never describe a real actor or copy a cover or film.
+- One clear scene with a strong focal point and lots of intricate things to color: architecture, plants and flowers, patterned fabric, creatures, props, sky. Portrait orientation (4:5). Vary the kind of page from day to day: landscapes, cozy interiors, still lifes, creatures, and portraits.
+- Characters from a book are described visually (age, hair, clothing, signature items, companions) because the image model does not know the book. Portraits of a character with flowing hair, rich clothing and a detailed background make great pages; never describe a real actor or copy a cover or film.
 - No text of any kind in the scene. Appropriate for a 13-17 year old: no gore, nudity or sexual content. Danger, drama and romance-as-longing are fine.
 - Name 5-7 palette colors that suit the mood at the end of the scene (e.g. "Palette: midnight blue, rose gold, ...").
 
@@ -107,7 +108,7 @@ async function draw(prompt: string) {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({ prompt, model: "recraftv4_1_vector", size: "4:5", n: 1 }),
-    signal: AbortSignal.timeout(120000),
+    signal: AbortSignal.timeout(150000), // detailed pictures take longer to draw
   });
   if (!r.ok) throw new Error(`Recraft ${r.status}: ${(await r.text()).slice(0, 300)}`);
   const url = (await r.json())?.data?.[0]?.url;
@@ -125,7 +126,7 @@ async function work(page: Page) {
     const { title, caption, scene } = await writeScene(page);
     const keepTitle = page.source === "book" ? page.title : title || page.title;
     await admin.from("coloring_pages").update({ title: keepTitle, caption, prompt: scene }).eq("id", page.id);
-    const bytes = await draw(`${scene} ${FLAT}`);
+    const bytes = await draw(`${scene} ${STYLE}`);
     const path = `${page.reader_id}/${page.id}.svg`;
     const up = await admin.storage.from("coloring").upload(path, bytes, { contentType: "image/svg+xml", upsert: true });
     if (up.error) throw new Error(`Upload failed: ${up.error.message}`);

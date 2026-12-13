@@ -8,7 +8,8 @@
 // Input: RGBA pixels (w*h*4). Output: { ids: Uint16Array (shape id per pixel, from 1),
 // palette: ['#rrggbb', ...] numbered dark to light, regions: [[color, x, y, radius], ...] }.
 
-const K = 36, MIN_AREA = 80, MIN_R = 3;
+const MIN_AREA = 80;
+let K = 36, MIN_R = 3; // colour clusters and smallest shape radius; set per page by convert(..., { k, minR })
 
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
@@ -112,7 +113,8 @@ function stats(ids, n, w, h) {
   return { area, maxd, pos };
 }
 
-export function convert(rgba, w, h, progress = () => {}) {
+export function convert(rgba, w, h, progress = () => {}, opts = {}) {
+  K = opts.k || 36; MIN_R = opts.minR || 3;
   const N = w * h, rand = rng(20261225);
   const lab = new Float32Array(N * 3);
   for (let p = 0; p < N; p++) lab.set(toLab(rgba[p * 4], rgba[p * 4 + 1], rgba[p * 4 + 2]), p * 3);

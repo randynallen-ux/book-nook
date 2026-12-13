@@ -44,14 +44,19 @@ export async function mapFromSaved(png, meta) {
   return { ...meta, ids: await idsFromPng(`data:image/png;base64,${png}`, meta.w, meta.h) };
 }
 
-// Draw an SVG at 1100 px wide and cut it into shapes in a worker.
+// Detailed pages (Happy Color style): drawn at 2200 px wide, shapes at least 5 px in radius,
+// so every shape can show its number at the zoom limit. Same settings as the pack tool
+// (COLOR_W=2200 COLOR_MIN_R=5 tools/make_coloring_pack.py).
+export const CUT = { w: 2200, minR: 5 };
+
+// Draw an SVG at CUT.w wide and cut it into shapes in a worker.
 export async function convertSvg(svgText, onProgress = () => {}) {
   const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' }));
   try {
     const im = await loadImage(url);
     const vb = /viewBox="([\d.\s-]+)"/.exec(svgText);
     const [, , vw, vh] = vb ? vb[1].trim().split(/\s+/).map(Number) : [0, 0, im.naturalWidth, im.naturalHeight];
-    const w = 1100, h = Math.round((w * vh) / vw);
+    const w = CUT.w, h = Math.round((w * vh) / vw);
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d', { willReadFrequently: true });
     g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
@@ -64,7 +69,7 @@ export async function convertSvg(svgText, onProgress = () => {}) {
         else { wk.terminate(); if (e.data.error) reject(new Error(e.data.error)); else resolve(e.data.done); }
       };
       wk.onerror = (e) => { wk.terminate(); reject(new Error(e.message || 'worker_failed')); };
-      wk.postMessage({ rgba, w, h }, [rgba]);
+      wk.postMessage({ rgba, w, h, opts: { minR: CUT.minR } }, [rgba]);
     });
   } finally { URL.revokeObjectURL(url); }
 }
@@ -207,7 +212,8 @@ export function openColoring(opts) {
         rgb, pal32: rgb.map(([r, g, b]) => rgba(r, g, b)), line32: rgb.map(([r, g, b]) => rgba(r * 0.72 | 0, g * 0.72 | 0, b * 0.72 | 0)),
         textOn: rgb.map(([r, g, b]) => (0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#241628' : '#fff')),
         mapC, mg, img, d32: new Uint32Array(img.data.buffer), art,
-        filled: unpackBits(opts.saved?.filled, n), done: new Int32Array(rgb.length), cur: 0, anims: [], reveal: 0, finished: false, findIx: 0,
+        // saved progress only counts if it was made on this same set of shapes
+        filled: unpackBits(opts.saved?.total === n ? opts.saved.filled : null, n), done: new Int32Array(rgb.length), cur: 0, anims: [], reveal: 0, finished: false, findIx: 0,
       };
       for (let i = 1; i <= n; i++) if (P.filled[i]) P.done[col[i]]++;
       P.cur = nextOpen(0);
@@ -255,7 +261,7 @@ export function openColoring(opts) {
       pal.children[c]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     }
     function filledCount() { let d = 0; for (let i = 1; i <= P.n; i++) d += P.filled[i]; return d; }
-    function updateProgress() { progEl.textContent = `${Math.floor((filledCount() * 100) / P.n)}%`; }
+    function updateProgress() { const d = filledCount(); progEl.textContent = `${d ? Math.max(1, Math.floor((d * 100) / P.n)) : 0}%`; }
 
     let saveT = 0, dirty = false;
     function save() { dirty = true; clearTimeout(saveT); saveT = setTimeout(flushSave, 1500); }
@@ -367,7 +373,8 @@ export function openColoring(opts) {
     }
     const ro = new ResizeObserver(() => resize(false));
     ro.observe(stage);
-    const maxS = () => Math.min(3, Math.max(fitS * 8, 1.5));
+    // Deep enough that the smallest shapes show their number; edges stay smooth.
+    const maxS = () => Math.min(3, Math.max(fitS * 8, 2.5));
     function clamp() {
       const sw = view.width / dpr, sh = view.height / dpr, m = 80;
       const lim = (v, span, size) => Math.max(Math.min(0, size - span) - m, Math.min(Math.max(0, size - span) + m, v));

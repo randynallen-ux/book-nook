@@ -288,7 +288,7 @@ const drawing = (c) => ['pending', 'working'].includes(c.status) && Date.now() -
 
 function colorCard({ key, title, sub, thumb, wait = false, wide = false }) {
   const pr = S.cprog[key];
-  const pct = pr?.total ? Math.floor((pr.done * 100) / pr.total) : 0;
+  const pct = pr?.total && pr.done ? Math.max(1, Math.floor((pr.done * 100) / pr.total)) : 0; // a started page never reads 0%
   const done = !!pr?.finished_at, isNew = !pr && !key.startsWith('pack:') && newColoring().some((c) => c.id === key);
   const badge = done ? '<span class="cbn-badge">Done</span>' : pct ? `<span class="cbn-badge">${pct}%</span>` : '';
   const pic = wait || !thumb ? `<span class="cbn-wait-thumb">${wait ? 'Drawing…' : ''}</span>` : `<img src="${esc(thumb)}" alt="" loading="lazy">`;

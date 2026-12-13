@@ -6,7 +6,7 @@ Each SVG is drawn at 1100 px wide with headless Chrome, then cut into shapes by 
 same converter the app uses on the phone (js/coloring-convert.js, run with Node).
 ids.png stores the shape id of every pixel as R*256 + G. Needs Chrome, Node, Pillow.
 """
-import json
+import json, os
 import pathlib
 import re
 import subprocess
@@ -18,7 +18,8 @@ from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CHROME = r'C:\Program Files\Google\Chrome\Application\chrome.exe'
-W = 1100
+W = int(os.environ.get('COLOR_W', 1100))  # detailed pages: 2200
+OUT = pathlib.Path(os.environ['COLOR_OUT']) if os.environ.get('COLOR_OUT') else ROOT / 'coloring' / 'pack'
 
 
 def svg_size(text):
@@ -28,7 +29,7 @@ def svg_size(text):
 
 
 def build(src: pathlib.Path, name: str):
-    out = ROOT / 'coloring' / 'pack' / name
+    out = OUT / name
     out.mkdir(parents=True, exist_ok=True)
     text = re.sub(r'<metadata.*?</metadata>', '', src.read_text(encoding='utf-8'), flags=re.S)
     w, h = svg_size(text)

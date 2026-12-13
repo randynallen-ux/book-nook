@@ -20,7 +20,7 @@
 
 /* full screen */
 body.cbn-open { overflow: hidden; }
-.cbn { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--bg); color: var(--ink); }
+.cbn { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); background: var(--bg); color: var(--ink); }
 .cbn-top { display: flex; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 10px 8px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .cbn-ib { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface-2); color: var(--gold); display: grid; place-items: center; cursor: pointer; }
 .cbn-ib:focus-visible, .cbn-sw:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
