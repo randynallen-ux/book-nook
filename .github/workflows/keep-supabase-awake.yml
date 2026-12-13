@@ -1,0 +1,34 @@
+# Free Supabase projects pause after about a week with no use, and the app
+# stops working until someone restores the project in the dashboard. This asks
+# the database one small question twice a week so that never happens, even
+# when nobody opens Book Nook for a while.
+#
+# It sends only the app's public publishable key (the same one in js/config.js)
+# and reads nothing: row-level security returns an empty list to a visitor
+# who is not signed in. If the request fails, the run fails and GitHub emails
+# the repo owner.
+name: Keep Supabase awake
+
+on:
+  schedule:
+    - cron: "17 14 * * 1,4"   # Mondays and Thursdays, 14:17 UTC
+  workflow_dispatch:           # "Run workflow" button for a manual check
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask the database a tiny question
+        env:
+          SUPABASE_URL: https://upprtkmjtmhpcfbxpetx.supabase.co
+          SUPABASE_KEY: sb_publishable_FUEw7XCfwr-3B1cqfWV2sg_HDxJ3VP7
+        run: |
+          code=$(curl -sS -o body.txt -w '%{http_code}' --retry 3 --retry-delay 20 \
+            -H "apikey: $SUPABASE_KEY" \
+            "$SUPABASE_URL/rest/v1/books?select=id&limit=1")
+          echo "HTTP $code: $(head -c 200 body.txt)"
+          test "$code" = "200"
