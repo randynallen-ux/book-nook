@@ -1,10 +1,11 @@
 // Book Nook service worker: offline shell, push notifications.
-const CACHE = 'booknook-v14';
+const CACHE = 'booknook-v15';
 const SHELL = [
-  './', './index.html', './css/app.css', './css/intro.css', './manifest.webmanifest',
-  './js/app.js', './js/books.js', './js/data.js', './js/scanner.js', './js/push.js', './js/intro.js', './js/intro-audio.js', './js/narration.js',
+  './', './index.html', './css/app.css', './css/intro.css', './css/coloring.css', './manifest.webmanifest',
+  './js/app.js', './js/books.js', './js/data.js', './js/scanner.js', './js/push.js', './js/intro.js', './js/intro-audio.js', './js/narration.js', './js/coloring.js', './js/coloring-convert.js', './js/coloring-worker.js',
   './art/chest.webp', './art/chest-open.webp', './art/mount.webp', './art/purse.webp', './art/loot.webp', './art/maze.webp',
   './art/stranger1.webp', './art/stranger2.webp', './art/stranger3.webp', './art/stranger4.webp', './art/stranger5.webp', './art/stranger6.webp', './js/config.js',
+  './coloring/pack/stranger/thumb.webp', './coloring/pack/chest/thumb.webp', './coloring/pack/mount/thumb.webp', './coloring/pack/maze/thumb.webp', './coloring/pack/bowl/thumb.webp', './coloring/pack/castle/thumb.webp', './coloring/pack/market/thumb.webp', './coloring/pack/daggers/thumb.webp', './coloring/pack/rooftop/thumb.webp', './coloring/pack/crown/thumb.webp', './coloring/pack/nook/thumb.webp',
   './icons/icon-192.png', './icons/badge-96.png',
   './fonts/cinzel.woff2', './fonts/cormorant.woff2', './fonts/cormorant-italic.woff2', './fonts/alegreya.woff2', './fonts/alegreya-italic.woff2',
 ];

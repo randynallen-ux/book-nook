@@ -72,6 +72,23 @@ async function makeReal() {
       return Object.fromEntries(data.filter((d) => d.signedUrl).map((d) => [d.path, d.signedUrl]));
     },
     async retryArt(id) { ok(await sb.rpc('retry_art', { p_art_id: id })); },
+    async coloringPages() {
+      return ok(await sb.from('coloring_pages').select('id, source, book_key, milestone, day, status, title, caption, storage_path, created_at, updated_at').order('created_at', { ascending: false }));
+    },
+    async coloringUrls(paths) {
+      if (!paths.length) return {};
+      const data = ok(await sb.storage.from('coloring').createSignedUrls(paths, 3600));
+      return Object.fromEntries(data.filter((d) => d.signedUrl).map((d) => [d.path, d.signedUrl]));
+    },
+    async coloringSvg(path) {
+      const { data, error } = await sb.storage.from('coloring').download(path);
+      if (error) throw error;
+      return await data.text();
+    },
+    async coloringMap(id) { return ok(await sb.from('coloring_pages').select('map_png, map_meta').eq('id', id).single()); },
+    async saveColoringMap(id, png, meta) { ok(await sb.rpc('save_coloring_map', { p_id: id, p_png: png, p_meta: meta })); },
+    async coloringProgress() { return ok(await sb.from('coloring_progress').select('*')); },
+    async saveColoringProgress(row) { ok(await sb.from('coloring_progress').upsert(row)); },
     async savePush(s) { ok(await sb.rpc('save_push_subscription', { p_endpoint: s.endpoint, p_p256dh: s.p256dh, p_auth: s.auth })); },
     async notify(requestId) {
       try { await sb.functions.invoke('notify', { body: { request_id: requestId } }); } catch (e) { console.warn('notify failed', e); }
@@ -240,6 +257,14 @@ It only gets written once a year, in late December.`,
     async art() { return []; },
     async artUrls() { return {}; },
     async retryArt() {},
+    async coloringPages() { return []; },
+    async coloringUrls() { return {}; },
+    async coloringSvg() { throw new Error('demo'); },
+    async coloringMap() { return {}; },
+    async saveColoringMap() {},
+    async coloringProgress() { return Object.values(clone(st.cprog || {})); },
+    // Saved quietly (no re-render): progress changes many times while she colors.
+    async saveColoringProgress(row) { st.cprog ||= {}; st.cprog[row.page_key] = { ...row, updated_at: now() }; save(); },
     async savePush() {},
     async notify() {},
     async resolveLink() { return {}; },

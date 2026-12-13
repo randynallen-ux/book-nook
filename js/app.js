@@ -3,6 +3,7 @@ import * as B from './books.js';
 import { scannerSupported, startScanner } from './scanner.js';
 import { pushState, enablePush, syncPush } from './push.js';
 import { playIntro, DEFAULT_WORD, DEFAULT_RIDDLE } from './intro.js';
+import { PACK, packBase, openColoring, loadPackMap, mapFromSaved, convertSvg, encodeMap } from './coloring.js';
 
 /* ============================ state & helpers ============================ */
 
@@ -12,6 +13,7 @@ const S = {
   tab: null, libFilter: 'all',
   query: '', results: null, addMsg: '',
   sheetBook: null, askEds: null, installPrompt: null, starting: false,
+  coloring: [], cprog: {}, colorUrls: {}, colorSignedAt: 0,
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -193,6 +195,7 @@ const ICON = {
   flag: '<path d="M5.5 21V3.5"/><path d="M5.5 4.5h12.5l-2.8 4 2.8 4H5.5"/><path d="M3.5 21h4"/>',
   purse: '<path d="M8.6 7.5 6.8 4h10.4l-1.8 3.5"/><path d="M8.6 7.5h6.8c3.5 2.4 5.6 5.6 5.1 8.8-.5 2.8-3.4 4.2-8.5 4.2s-8-1.4-8.5-4.2c-.5-3.2 1.6-6.4 5.1-8.8z"/><path d="M12 11.3v6M14 12.4c-.6-.7-3.8-1-3.8.8 0 1.9 3.8 1 3.8 2.9 0 1.7-3.1 1.6-4 .7"/>',
   barcode: '<path d="M4 5.5v13M6.5 5.5v13M9.5 5.5v13M12 5.5v13M15 5.5v13M17.5 5.5v13M20 5.5v13"/>',
+  palette: '<path d="M12 3.5c-4.9 0-8.5 3.6-8.5 8.2 0 4.4 3.6 8.8 7.7 8.8 1.5 0 1.9-1.1 1.4-2.2-.6-1.2.1-2.5 1.6-2.5h2.1c2.4 0 4.2-1.9 4.2-4.4 0-4.5-3.8-7.9-8.5-7.9z"/><circle cx="7.8" cy="11.2" r="1.2" fill="currentColor"/><circle cx="10.6" cy="7.4" r="1.2" fill="currentColor"/><circle cx="15.2" cy="7.9" r="1.2" fill="currentColor"/>',
 };
 const icon = (n, size = 24) => `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
 // The Book Nook crest: a crescent moon over an open book, with stars.
@@ -214,7 +217,7 @@ function tabsFor() {
     return [['review', 'Requests', 'letter', pending], ['herbooks', `${R()}'s books`, 'books', 0]];
   }
   const news = S.requests.filter((r) => ['approved', 'ordered'].includes(r.status)).length;
-  return [['library', 'My Books', 'books', 0], ['wishlist', 'Wishlist', 'heart', 0], ['requests', 'Asks', 'letter', news], ['add', 'Add', 'quill', 0]];
+  return [['library', 'My Books', 'books', 0], ['wishlist', 'Wishlist', 'heart', 0], ['requests', 'Asks', 'letter', news], ['color', 'Color', 'palette', newColoring().length], ['add', 'Add', 'quill', 0]];
 }
 const defaultTab = () => (isParent() ? 'review' : 'library');
 
@@ -236,7 +239,7 @@ function go(tab) {
 
 const VIEWS = {
   library: renderLibrary, wishlist: renderWishlist, requests: renderRequests, add: renderAdd,
-  review: renderReview, herbooks: renderHerBooks,
+  review: renderReview, herbooks: renderHerBooks, color: renderColor,
 };
 function render() {
   if (!S.me) return;
@@ -247,18 +250,20 @@ function render() {
 async function refresh({ quiet = false } = {}) {
   const reader = S.me?.role === 'reader';
   const none = Promise.resolve([]);
-  const [books, requests, art, profiles, notes, quotes, recaps, surprises] = await Promise.all([
+  const [books, requests, art, profiles, notes, quotes, recaps, surprises, coloring, cprog] = await Promise.all([
     db.books(), db.requests(), db.art().catch(() => []), db.profiles().catch(() => S.profiles),
     reader ? db.notes().catch(() => []) : none, reader ? db.quotes().catch(() => []) : none,
     reader ? db.recaps().catch(() => []) : none, reader ? none : db.surprises().catch(() => []),
+    reader ? db.coloringPages().catch(() => []) : none, reader ? db.coloringProgress().catch(() => []) : none,
   ]);
   S.books = books; S.requests = requests; S.art = art; S.profiles = profiles;
   const mine = profiles.find((p) => p.id === S.me?.id);
   if (mine) S.me = { ...S.me, ...mine, welcome_seen_at: S.me.welcome_seen_at || mine.welcome_seen_at };
   S.notes = Object.fromEntries(notes.map((n) => [n.book_id, n]));
   S.quotes = quotes; S.recaps = recaps; S.surprises = surprises;
+  S.coloring = coloring; S.cprog = Object.fromEntries(cprog.map((r) => [r.page_key, r]));
   checkBadges();
-  await signArt();
+  await Promise.all([signArt(), signColoring()]);
   // Keep the open book's pictures current (e.g. when one finishes painting).
   const slot = $('#art-slot');
   if (slot && sheet.open && S.sheetBook?.id) slot.innerHTML = artCards(S.sheetBook.id);
@@ -267,6 +272,86 @@ async function refresh({ quiet = false } = {}) {
 }
 let refreshTimer;
 const softRefresh = () => { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => act(() => refresh({ quiet: true })), 400); };
+
+/* ============================ color by number ============================ */
+
+async function signColoring() {
+  if (Date.now() - S.colorSignedAt > 50 * 60e3) { S.colorUrls = {}; S.colorSignedAt = Date.now(); }
+  const need = S.coloring.filter((c) => c.status === 'ready' && c.storage_path && !S.colorUrls[c.storage_path]).map((c) => c.storage_path);
+  if (!need.length) return;
+  try { Object.assign(S.colorUrls, await db.coloringUrls(need)); } catch (e) { console.warn('coloring links', e); }
+}
+const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// New pages she hasn't opened yet (drawn in the last three days).
+const newColoring = () => S.coloring.filter((c) => c.status === 'ready' && !S.cprog[c.id] && Date.now() - new Date(c.created_at).getTime() < 3 * 864e5);
+const drawing = (c) => ['pending', 'working'].includes(c.status) && Date.now() - new Date(c.updated_at).getTime() < STUCK_MS;
+
+function colorCard({ key, title, sub, thumb, wait = false, wide = false }) {
+  const pr = S.cprog[key];
+  const pct = pr?.total ? Math.floor((pr.done * 100) / pr.total) : 0;
+  const done = !!pr?.finished_at, isNew = !pr && !key.startsWith('pack:') && newColoring().some((c) => c.id === key);
+  const badge = done ? '<span class="cbn-badge">Done</span>' : pct ? `<span class="cbn-badge">${pct}%</span>` : '';
+  const pic = wait || !thumb ? `<span class="cbn-wait-thumb">${wait ? 'Drawing…' : ''}</span>` : `<img src="${esc(thumb)}" alt="" loading="lazy">`;
+  return `<button class="cbn-card${wide ? ' wide' : ''}${done ? ' done' : pct ? ' started' : ''}" ${wait ? 'disabled' : `data-act="color" data-key="${esc(key)}"`}
+    aria-label="${esc(`${title}${done ? ', finished' : pct ? `, ${pct}% colored` : ''}`)}">
+    <span class="cbn-thumb">${pic}${badge}${isNew ? '<span class="cbn-new">New</span>' : ''}</span>
+    <span><span class="cbn-name">${esc(title)}</span>${sub ? `<br><span class="cbn-sub">${esc(sub)}</span>` : ''}</span>
+  </button>`;
+}
+
+function renderColor() {
+  const gen = S.coloring.filter((c) => (c.status === 'ready' && S.colorUrls[c.storage_path]) || drawing(c));
+  const card = (c, wide) => colorCard({
+    key: c.id, title: c.title, wide, wait: c.status !== 'ready', thumb: S.colorUrls[c.storage_path],
+    sub: c.source === 'book' ? (c.milestone === 'finish' ? 'For a book you finished' : 'For a book you started') : (c.caption || ''),
+  });
+  const today = gen.find((c) => c.source === 'daily' && c.day === localDay());
+  const books = gen.filter((c) => c.source === 'book');
+  const earlier = gen.filter((c) => c.source === 'daily' && c !== today);
+  const finished = Object.values(S.cprog).filter((r) => r.finished_at).length;
+  return `<section class="color-view">
+    <h2 class="page-title">Color${finished ? ` <span class="count">${finished} finished</span>` : ''}</h2>
+    <p class="lede">Pick a page, pick a number, and fill it in. ${today ? 'A new page arrives every morning.' : 'New pages arrive every morning and with your books.'}</p>
+    ${today ? `<h3>Today's page</h3><div class="cbn-grid">${card(today, true)}</div>` : ''}
+    ${books.length ? `<h3>From your books</h3><div class="cbn-grid">${books.map((c) => card(c)).join('')}</div>` : ''}
+    <h3>Powerless</h3>
+    <div class="cbn-grid">${PACK.map((p) => colorCard({ key: `pack:${p.key}`, title: p.title, thumb: `${packBase(p.key)}thumb.webp` })).join('')}</div>
+    ${earlier.length ? `<h3>Earlier pages</h3><div class="cbn-grid">${earlier.map((c) => card(c)).join('')}</div>` : ''}
+  </section>`;
+}
+
+async function openColorPage(key) {
+  let title, getMap, art;
+  if (key.startsWith('pack:')) {
+    const p = PACK.find((x) => `pack:${x.key}` === key);
+    if (!p) return;
+    title = p.title; art = `${packBase(p.key)}art.webp`;
+    getMap = () => loadPackMap(p.key);
+  } else {
+    const pg = S.coloring.find((c) => c.id === key);
+    if (!pg || pg.status !== 'ready') return;
+    title = pg.title; art = S.colorUrls[pg.storage_path];
+    getMap = async (onProgress) => {
+      const m = await db.coloringMap(key).catch(() => null);
+      if (m?.map_png && m.map_meta) return mapFromSaved(m.map_png, m.map_meta);
+      // First time this page is opened: cut it into shapes here, then save the map so
+      // every device shows the same shapes (and her saved progress lines up).
+      const map = await convertSvg(await db.coloringSvg(pg.storage_path), onProgress);
+      try { const enc = await encodeMap(map); await db.saveColoringMap(key, enc.png, enc.meta); } catch (e) { console.warn('save map', e); }
+      return map;
+    };
+  }
+  await openColoring({
+    title, getMap, art, saved: S.cprog[key] || null,
+    onSave: (r) => {
+      const row = { reader_id: S.me.id, page_key: key, filled: r.filled, done: r.done, total: r.total,
+        finished_at: r.finished ? (S.cprog[key]?.finished_at || new Date().toISOString()) : null };
+      S.cprog[key] = row;
+      db.saveColoringProgress(row).catch((e) => console.warn('coloring progress', e));
+    },
+  });
+  if (S.tab === 'color') render();
+}
 
 /* ============================ book art ============================ */
 
@@ -1474,6 +1559,7 @@ const ACTIONS = {
   'ask-new': () => openAsk(S.sheetBook),
   'review': (el) => openReview(el.dataset.id),
   'open-art': (el) => openArt(el.dataset.id),
+  'color': (el) => openColorPage(el.dataset.key),
   'goal': () => openGoal(),
   'goal-pick': (el) => saveGoal(+el.dataset.v),
   'goal-clear': () => saveGoal(null),
