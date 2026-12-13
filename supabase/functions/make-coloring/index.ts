@@ -56,6 +56,9 @@ async function context(page: Page) {
       : { data: null };
     return [
       `Page for a book she ${page.milestone === "finish" ? "just finished" : "just started"}.`,
+      page.milestone === "finish"
+        ? "This is her trophy page for finishing the book, shown in a gold frame, so make it the most epic page she gets: the book's single most iconic moment in one grand composition, with the main characters, their companions or creatures, and a richly detailed story-specific setting packed with signature objects, architecture and magic."
+        : "",
       `Title: ${book?.title ?? art?.title ?? page.title}`,
       `Author: ${(book?.authors ?? []).join(", ") || "unknown"}`,
       art?.prompt ? `The book's illustration in her journal was drawn from this description; make a different but related coloring scene from the same story, keeping characters consistent:\n${art.prompt}` : "",

@@ -46,8 +46,8 @@ export async function mapFromSaved(png, meta) {
 
 // Detailed pages (Happy Color style): drawn at 2200 px wide, shapes at least 5 px in radius,
 // so every shape can show its number at the zoom limit. Same settings as the pack tool
-// (COLOR_W=2200 COLOR_MIN_R=5 tools/make_coloring_pack.py).
-export const CUT = { w: 2200, minR: 5 };
+// (COLOR_W=2200 COLOR_MIN_R=5 COLOR_K=46 tools/make_coloring_pack.py; the 11 pack pages were cut with k 36).
+export const CUT = { w: 2200, minR: 5, k: 46 }; // k 46 (was 36) keeps busy pages true to colour (stress test 2026-12-13)
 
 // Draw an SVG at CUT.w wide and cut it into shapes in a worker.
 export async function convertSvg(svgText, onProgress = () => {}) {
@@ -69,7 +69,7 @@ export async function convertSvg(svgText, onProgress = () => {}) {
         else { wk.terminate(); if (e.data.error) reject(new Error(e.data.error)); else resolve(e.data.done); }
       };
       wk.onerror = (e) => { wk.terminate(); reject(new Error(e.message || 'worker_failed')); };
-      wk.postMessage({ rgba, w, h, opts: { minR: CUT.minR } }, [rgba]);
+      wk.postMessage({ rgba, w, h, opts: { minR: CUT.minR, k: CUT.k } }, [rgba]);
     });
   } finally { URL.revokeObjectURL(url); }
 }
@@ -118,12 +118,13 @@ const ic = (n) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="
 /**
  * Opens a page full screen. Resolves when it closes.
  * opts: { title, getMap: (onProgress) => Promise<map>, art: url of the finished picture,
+ *         trophy: true for a finished-book page (gold frame and title bar),
  *         saved: { filled } | null, onSave: ({ filled, done, total, finished }) => void }
  */
 export function openColoring(opts) {
   return new Promise((resolveClosed) => {
     const root = document.createElement('div');
-    root.className = 'cbn';
+    root.className = opts.trophy ? 'cbn trophy-mode' : 'cbn';
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-label', `Coloring: ${opts.title}`);
     root.innerHTML = `

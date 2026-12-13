@@ -23,14 +23,14 @@ What makes a great picture here:
 
 Spoilers:
 - For a "start" picture she has only just begun. Use only the premise and the first chapters: who the main character is, where the story opens, the inciting situation. Nothing from later in the book, not even hints. The caption must be spoiler-free.
-- For a "finish" picture she has read the whole book. Choose an iconic, emotionally satisfying moment from anywhere in the story, including the climax or ending. The caption can reference it in a way that will mean something to someone who has read it.
+- For a "finish" picture she has read the whole book. This is her trophy for finishing, framed in gold in her journal, so make it the most elaborate picture the app gives: the book's single most iconic moment (the scene fans of the book would name first, often the climax or ending), told in one epic, cinematic composition. Show the main characters together with their companions, creatures or rivals where the moment includes them, in a grand, story-specific setting filled with meaningful detail: signature objects, magic, architecture, weather and light drawn from the book. Ask for dramatic lighting, rich layered depth from foreground to distance, and the finish of a masterful fantasy book illustration. The caption can reference the moment in a way that will mean something to someone who has read it.
 - If a "start" picture already exists for this book, keep the characters' appearance consistent with it.
 
 If you don't know this book well, don't invent plot details or character appearances that could be wrong. Build the scene from the title, author and description you're given, set known_book to false, and keep the caption general.
 
 Series: if this book is part of a series, give the series name and this book's number in it, and the next main book in the series (title and author) if it has been published or announced. Skip novellas and companion books when choosing "next" unless they are numbered in the main reading order. If it's the last book, a standalone, or you aren't sure, use null for anything you don't know.
 
-prompt: 60-170 words, a single paragraph written as an image description (subject, appearance, action, setting, light, palette, medium, composition), ending with "No text, letters or words anywhere in the image."
+prompt: 60-170 words for a "start" picture, 140-260 words for a "finish" picture, a single paragraph written as an image description (subject, appearance, action, setting, light, palette, medium, composition), ending with "No text, letters or words anywhere in the image."
 caption: one warm sentence, at most 140 characters, speaking to her ("you").`;
 
 const SCHEMA = {
@@ -118,14 +118,19 @@ async function writePrompt(art: Art, book: Record<string, unknown> | null, start
   };
 }
 
-async function paint(prompt: string) {
+// Start pictures use the standard model (1K). Finished-book pictures are her trophies and use
+// the Pro model (2K, $0.21 each, lossless WebP of about 6 MB, tested 2026-12-13; the bucket takes up to 10 MB).
+const MODEL = { start: "recraftv4_1", finish: "recraftv4_1_pro" } as const;
+const MAX_BYTES = 9_500_000;
+
+async function paint(prompt: string, model: string) {
   const key = Deno.env.get("RECRAFT_API_KEY");
   if (!key) throw new Error("RECRAFT_API_KEY is not set");
   const r = await fetch("https://external.api.recraft.ai/v1/images/generations", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt, model: "recraftv4_1", size: "2:3", n: 1 }),
-    signal: AbortSignal.timeout(90000),
+    body: JSON.stringify({ prompt, model, size: "2:3", n: 1 }),
+    signal: AbortSignal.timeout(model.endsWith("_pro") ? 150000 : 90000),
   });
   if (!r.ok) throw new Error(`Recraft ${r.status}: ${(await r.text()).slice(0, 300)}`);
   const url = (await r.json())?.data?.[0]?.url;
@@ -156,7 +161,9 @@ async function work(art: Art) {
       await admin.from("books").update(series).eq("id", art.book_id);
     }
 
-    const { bytes, type } = await paint(prompt);
+    let { bytes, type } = await paint(prompt, MODEL[art.milestone]);
+    // A Pro picture too big for the bucket (rare) is painted again with the standard model.
+    if (bytes.length > MAX_BYTES && art.milestone === "finish") ({ bytes, type } = await paint(prompt, MODEL.start));
     const ext = type === "image/png" ? "png" : type === "image/jpeg" ? "jpg" : "webp";
     const path = `${art.reader_id}/${art.id}.${ext}`;
     const up = await admin.storage.from("book-art").upload(path, bytes, { contentType: type, upsert: true });

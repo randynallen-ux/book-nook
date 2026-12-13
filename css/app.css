@@ -391,6 +391,45 @@ input:focus, textarea:focus { outline: none; border-color: var(--gold); box-shad
 .art-img-full { display: block; width: 100%; max-height: 70vh; object-fit: contain; border-radius: 6px; box-shadow: 0 0 0 1px rgba(220, 180, 102, .55), var(--shadow); }
 .art-full figcaption { margin-top: 10px; font-family: var(--display); font-style: italic; font-size: 1.15rem; }
 
+/* Trophy frame: finished-book pictures and coloring pages. Gilded frame with an engraved inner
+   line, a jewel in each corner and an enamel plaque carrying the book's title. Sizes scale with
+   the frame's own width (container units), so it reads the same on a gallery tile and full view. */
+.trophy { container-type: inline-size; display: block; position: relative; }
+.trophy-frame { display: block; position: relative; padding: 5.5cqi 5.5cqi 17cqi; border-radius: 1.6cqi;
+  background:
+    linear-gradient(115deg, transparent 35%, rgba(255, 250, 225, .55) 47%, transparent 58%) 0 0 / 260% 100% no-repeat,
+    linear-gradient(135deg, #fff1bf 0%, #d6a443 14%, #8a5a18 30%, #e9c66e 46%, #fff0bd 52%, #b98329 66%, #7c5014 82%, #e2b85c 100%);
+  box-shadow: inset 0 0 0 .5cqi #6b4511, inset 0 0 0 .9cqi #f6dc94, inset 0 0 1.5cqi .9cqi rgba(70, 40, 5, .45),
+    0 0 0 1px #5c3b0e, 0 1.5cqi 4cqi -1.5cqi rgba(40, 20, 5, .6), 0 0 5cqi -1cqi rgba(232, 182, 80, .55);
+  animation: trophy-shine 7s ease-in-out infinite; }
+@keyframes trophy-shine { 0%, 55% { background-position: 130% 0, 0 0; } 85%, 100% { background-position: -40% 0, 0 0; } }
+.trophy-frame::before { content: ""; position: absolute; inset: 2.4cqi 2.4cqi 2.4cqi; border-radius: .8cqi; pointer-events: none;
+  border: .35cqi solid rgba(255, 246, 212, .75); box-shadow: 0 0 0 .35cqi rgba(105, 66, 14, .55); }
+.trophy-frame::after { content: ""; position: absolute; inset: .9cqi; pointer-events: none;
+  --gem: radial-gradient(circle at 40% 38%, #ffd0d8 0 9%, #d0304f 26%, #7a0f25 46%, #f3d07a 49% 60%, #8a5a18 63%, transparent 66%);
+  background: var(--gem) top left / 7cqi 7cqi no-repeat, var(--gem) top right / 7cqi 7cqi no-repeat,
+    var(--gem) bottom left / 7cqi 7cqi no-repeat, var(--gem) bottom right / 7cqi 7cqi no-repeat; }
+.trophy-frame > :first-child { display: block; position: relative; box-shadow: 0 0 0 .6cqi #2a1607, 0 0 0 .9cqi #f3d385; }
+.trophy .art-img, .trophy .art-img-full { box-shadow: 0 0 0 .6cqi #2a1607, 0 0 0 .9cqi #f3d385; border-radius: 0; max-height: none; }
+.trophy .cbn-thumb { border: 0; border-radius: 0; box-shadow: 0 0 0 .6cqi #2a1607, 0 0 0 .9cqi #f3d385; }
+.trophy-plaque { position: absolute; left: 13cqi; right: 13cqi; bottom: 3.2cqi; height: 11.2cqi; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; text-align: center; padding: 0 3cqi; border-radius: 1.2cqi;
+  background: linear-gradient(180deg, #3f1730, #1d0a18); color: #f6d98c;
+  box-shadow: inset 0 0 0 .45cqi #c89a3e, inset 0 0 0 .8cqi #2a0f20, inset 0 0 0 1.05cqi rgba(246, 217, 140, .5), 0 .4cqi 1cqi rgba(30, 10, 20, .5); }
+.trophy-plaque small { font: 700 2.5cqi/1 var(--label); letter-spacing: .3em; text-transform: uppercase; color: #d9b265; margin-bottom: .8cqi; }
+.trophy-plaque b { font: 700 4.6cqi/1.1 var(--label); letter-spacing: .04em; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical;
+  background: linear-gradient(180deg, #fff3c4, #e7b95a 60%, #b8842c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.art-full .trophy { width: min(100%, 44vh); margin: 0 auto; }
+.trophy-plaque.long b { font-size: 3.7cqi; -webkit-line-clamp: 2; }
+/* gallery-sized frames: no "Finished" line, and a bigger title so it stays readable */
+@container (max-width: 240px) {
+  .trophy-plaque small { display: none; }
+  .trophy-plaque b { font-size: 5.6cqi; }
+  .trophy-plaque.long b { font-size: 4.6cqi; line-height: 1.05; }
+}
+@media (prefers-reduced-motion: reduce) { .trophy-frame { animation: none; } }
+
 /* ---------- goal & badges ---------- */
 .goal { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between;
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin: 0 0 14px;

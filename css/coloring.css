@@ -46,4 +46,16 @@ body.cbn-open { overflow: hidden; }
 .cbn-done.on { transform: translate(-50%, 0); opacity: 1; }
 .cbn-done h2 { margin: 0; font: 600 22px var(--label); color: var(--gold); }
 .cbn-done p { margin: 4px 0 10px; color: var(--muted); font-style: italic; }
+/* finished-book page: enamel title bar and a gilded edge round the picture */
+.cbn.trophy-mode .cbn-top { background: linear-gradient(180deg, #3f1730, #1d0a18); border-bottom: 0; box-shadow: 0 2px 0 #c89a3e, 0 3px 0 #5c3b0e; position: relative; z-index: 1; }
+.cbn.trophy-mode .cbn-ib { background: #2a0f20; border-color: #c89a3e; color: #f6d98c; }
+.cbn.trophy-mode .cbn-ttl { background: linear-gradient(180deg, #fff3c4, #e7b95a 60%, #b8842c); -webkit-background-clip: text; background-clip: text; color: transparent; font-size: 16px; }
+.cbn.trophy-mode .cbn-prog { color: #f6d98c; }
+.cbn.trophy-mode .cbn-stage::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  box-shadow: inset 0 0 0 2px #6b4511, inset 0 0 0 5px #e9c66e, inset 0 0 0 7px #8a5a18, inset 0 0 0 8px #f6dc94, inset 0 0 18px 8px rgba(70, 40, 5, .35); }
+.cbn.trophy-mode .cbn-done { border: 2px solid #c89a3e; background: linear-gradient(180deg, #3f1730, #1d0a18); }
+.cbn.trophy-mode .cbn-done h2 { color: #f6d98c; }
+.cbn.trophy-mode .cbn-done p { color: #e6cfa0; }
+.cbn.trophy-mode .cbn-pal { border-top: 2px solid #c89a3e; }
+
 @media (prefers-reduced-motion: reduce) { .cbn *, .cbn-card * { transition: none !important; animation: none !important; } }

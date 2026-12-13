@@ -286,7 +286,7 @@ const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() +
 const newColoring = () => S.coloring.filter((c) => c.status === 'ready' && !S.cprog[c.id] && Date.now() - new Date(c.created_at).getTime() < 3 * 864e5);
 const drawing = (c) => ['pending', 'working'].includes(c.status) && Date.now() - new Date(c.updated_at).getTime() < STUCK_MS;
 
-function colorCard({ key, title, sub, thumb, wait = false, wide = false }) {
+function colorCard({ key, title, sub, thumb, wait = false, wide = false, trophy: gold = false }) {
   const pr = S.cprog[key];
   const pct = pr?.total && pr.done ? Math.max(1, Math.floor((pr.done * 100) / pr.total)) : 0; // a started page never reads 0%
   const done = !!pr?.finished_at, isNew = !pr && !key.startsWith('pack:') && newColoring().some((c) => c.id === key);
@@ -294,7 +294,7 @@ function colorCard({ key, title, sub, thumb, wait = false, wide = false }) {
   const pic = wait || !thumb ? `<span class="cbn-wait-thumb">${wait ? 'Drawing…' : ''}</span>` : `<img src="${esc(thumb)}" alt="" loading="lazy">`;
   return `<button class="cbn-card${wide ? ' wide' : ''}${done ? ' done' : pct ? ' started' : ''}" ${wait ? 'disabled' : `data-act="color" data-key="${esc(key)}"`}
     aria-label="${esc(`${title}${done ? ', finished' : pct ? `, ${pct}% colored` : ''}`)}">
-    <span class="cbn-thumb">${pic}${badge}${isNew ? '<span class="cbn-new">New</span>' : ''}</span>
+    ${(() => { const t = `<span class="cbn-thumb">${pic}${badge}${isNew ? '<span class="cbn-new">New</span>' : ''}</span>`; return gold && !wait ? trophy(t, title) : t; })()}
     <span><span class="cbn-name">${esc(title)}</span>${sub ? `<br><span class="cbn-sub">${esc(sub)}</span>` : ''}</span>
   </button>`;
 }
@@ -302,7 +302,7 @@ function colorCard({ key, title, sub, thumb, wait = false, wide = false }) {
 function renderColor() {
   const gen = S.coloring.filter((c) => (c.status === 'ready' && S.colorUrls[c.storage_path]) || drawing(c));
   const card = (c, wide) => colorCard({
-    key: c.id, title: c.title, wide, wait: c.status !== 'ready', thumb: S.colorUrls[c.storage_path],
+    key: c.id, title: c.title, wide, wait: c.status !== 'ready', thumb: S.colorUrls[c.storage_path], trophy: c.milestone === 'finish',
     sub: c.source === 'book' ? (c.milestone === 'finish' ? 'For a book you finished' : 'For a book you started') : (c.caption || ''),
   });
   const today = gen.find((c) => c.source === 'daily' && c.day === localDay());
@@ -321,7 +321,7 @@ function renderColor() {
 }
 
 async function openColorPage(key) {
-  let title, getMap, art;
+  let title, getMap, art, gold = false;
   if (key.startsWith('pack:')) {
     const p = PACK.find((x) => `pack:${x.key}` === key);
     if (!p) return;
@@ -330,7 +330,7 @@ async function openColorPage(key) {
   } else {
     const pg = S.coloring.find((c) => c.id === key);
     if (!pg || pg.status !== 'ready') return;
-    title = pg.title; art = S.colorUrls[pg.storage_path];
+    title = pg.title; art = S.colorUrls[pg.storage_path]; gold = pg.milestone === 'finish';
     getMap = async (onProgress) => {
       const m = await db.coloringMap(key).catch(() => null);
       if (m?.map_png && m.map_meta) return mapFromSaved(m.map_png, m.map_meta);
@@ -342,7 +342,7 @@ async function openColorPage(key) {
     };
   }
   await openColoring({
-    title, getMap, art, saved: S.cprog[key] || null,
+    title, getMap, art, trophy: gold, saved: S.cprog[key] || null,
     onSave: (r) => {
       const row = { reader_id: S.me.id, page_key: key, filled: r.filled, done: r.done, total: r.total,
         finished_at: r.finished ? (S.cprog[key]?.finished_at || new Date().toISOString()) : null };
@@ -369,6 +369,13 @@ const artFor = (bookId) => S.art.filter((a) => a.book_id === bookId).sort((a, b)
 const MILESTONE = { start: 'Started', finish: 'Finished' };
 const STUCK_MS = 10 * 60e3;
 
+// Finished-book pictures and coloring pages are trophies: a gold frame with the book's title
+// on an enamel plaque, drawn by the app (the picture itself never has text).
+function trophy(inner, title) {
+  return `<span class="trophy"><span class="trophy-frame">${inner}<span class="trophy-plaque${title.length > 16 ? ' long' : ''}" aria-hidden="true"><small>Finished</small><b>${esc(title)}</b></span></span></span>`;
+}
+const framed = (a, html) => (a.milestone === 'finish' ? trophy(html, a.title) : html);
+
 function artImg(a, cls = 'art-img') {
   return `<img class="${cls}" src="${esc(S.artUrls[a.storage_path])}" alt="${esc(`Picture for ${a.title}${a.caption ? `: ${a.caption}` : ''}`)}" loading="lazy">`;
 }
@@ -378,10 +385,10 @@ function artCards(bookId) {
   const list = artFor(bookId);
   if (!list.length) return '';
   return `<section class="art-section"><h3>${isParent() ? `${esc(R())}'s pictures` : 'Your pictures'}</h3><div class="art-cards">${list.map((a) => {
-    const label = `<span class="art-label">${MILESTONE[a.milestone]}</span>`;
+    const label = a.milestone === 'finish' && a.status === 'ready' ? '' : `<span class="art-label">${MILESTONE[a.milestone]}</span>`;
     const stuck = ['pending', 'working'].includes(a.status) && Date.now() - new Date(a.updated_at).getTime() > STUCK_MS;
     if (a.status === 'ready' && S.artUrls[a.storage_path]) {
-      return `<figure class="art-card">${label}<button class="art-open" data-act="open-art" data-id="${a.id}">${artImg(a)}</button>
+      return `<figure class="art-card">${label}<button class="art-open" data-act="open-art" data-id="${a.id}">${framed(a, artImg(a))}</button>
         ${a.caption ? `<figcaption>${esc(a.caption)}</figcaption>` : ''}</figure>`;
     }
     if (['pending', 'working'].includes(a.status) && !stuck) {
@@ -399,7 +406,7 @@ function artGallery() {
   const list = readyArt();
   if (!list.length) return '<p class="muted">No pictures yet. Start or finish a book to get one.</p>';
   return `<ul class="art-grid">${list.map((a) => `<li><button class="art-tile" data-act="open-art" data-id="${a.id}">
-    ${artImg(a)}<span class="tile-title">${esc(a.title)}</span><span class="tile-meta">${MILESTONE[a.milestone]} · ${fmtDate(a.created_at)}</span>
+    ${framed(a, artImg(a))}<span class="tile-title">${esc(a.title)}</span><span class="tile-meta">${MILESTONE[a.milestone]} · ${fmtDate(a.created_at)}</span>
   </button></li>`).join('')}</ul>`;
 }
 
@@ -409,7 +416,7 @@ function openArt(id) {
   const b = a.book_id ? bookById(a.book_id) : null;
   openSheet(`<h2 tabindex="-1">${esc(a.title)}</h2>
     <p class="muted small">${MILESTONE[a.milestone]} ${fmtDate(a.created_at)}</p>
-    <figure class="art-full">${artImg(a, 'art-img-full')}${a.caption ? `<figcaption>${esc(a.caption)}</figcaption>` : ''}</figure>
+    <figure class="art-full">${framed(a, artImg(a, 'art-img-full'))}${a.caption ? `<figcaption>${esc(a.caption)}</figcaption>` : ''}</figure>
     <div class="actions">
       <a class="btn" href="${esc(S.artUrls[a.storage_path])}" download="${esc(a.title.replace(/[^\w ]+/g, '').trim() || 'book')}-${a.milestone}.webp" target="_blank" rel="noopener">Save picture</a>
       ${b && !isParent() ? `<button class="btn ghost" data-act="open-book" data-id="${b.id}">Open the book</button>` : ''}
