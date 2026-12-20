@@ -1,18 +1,22 @@
-# Free Supabase projects pause after about a week with no use, and the app
-# stops working until someone restores the project in the dashboard. This asks
-# the database one small question twice a week so that never happens, even
-# when nobody opens Book Nook for a while.
+# Supabase pauses free projects that show too little database activity over a
+# week, and the app stops working until someone restores the project in the
+# dashboard. Supabase's guide says "a few user requests to the database each
+# day" is typically enough, so this makes three small ones, four times a day:
+# https://supabase.com/docs/guides/platform/free-project-pausing
+#
+# The database's own cron job (daily-coloring-page) did not prevent the
+# inactivity warning of December 2026, so these come in through the API.
 #
 # It sends only the app's public publishable key (the same one in js/config.js)
 # and reads nothing: row-level security returns an empty list to a visitor
-# who is not signed in. If the request fails, the run fails and GitHub emails
+# who is not signed in. If a request fails, the run fails and GitHub emails
 # the repo owner.
 name: Keep Supabase awake
 
 on:
   schedule:
-    - cron: "17 14 * * 1,4"   # Mondays and Thursdays, 14:17 UTC
-  workflow_dispatch:           # "Run workflow" button for a manual check
+    - cron: "17 2,8,14,20 * * *"   # four times a day, UTC
+  workflow_dispatch:                # "Run workflow" button for a manual check
 
 permissions:
   contents: read
@@ -22,13 +26,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Ask the database a tiny question
+      - name: Ask the database three tiny questions
         env:
           SUPABASE_URL: https://upprtkmjtmhpcfbxpetx.supabase.co
           SUPABASE_KEY: sb_publishable_FUEw7XCfwr-3B1cqfWV2sg_HDxJ3VP7
         run: |
-          code=$(curl -sS -o body.txt -w '%{http_code}' --retry 3 --retry-delay 20 \
-            -H "apikey: $SUPABASE_KEY" \
-            "$SUPABASE_URL/rest/v1/books?select=id&limit=1")
-          echo "HTTP $code: $(head -c 200 body.txt)"
-          test "$code" = "200"
+          failed=0
+          for table in books book_art coloring_pages; do
+            code=$(curl -sS -o body.txt -w '%{http_code}' --max-time 30 --retry 3 --retry-delay 10 \
+              -H "apikey: $SUPABASE_KEY" \
+              "$SUPABASE_URL/rest/v1/$table?select=*&limit=1") || true
+            echo "$table: HTTP $code"
+            [ "$code" = "200" ] || { head -c 300 body.txt || true; failed=1; }
+          done
+          exit $failed
