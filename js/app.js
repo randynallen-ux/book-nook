@@ -3,6 +3,7 @@ import * as B from './books.js';
 import { scannerSupported, startScanner } from './scanner.js';
 import { pushState, enablePush, syncPush } from './push.js';
 import { playIntro, DEFAULT_WORD, DEFAULT_RIDDLE } from './intro.js';
+import { openClimb, PART_NAME } from './climb.js';
 import { PACK, packBase, openColoring, loadPackMap, mapFromSaved, convertSvg, encodeMap } from './coloring.js';
 
 /* ============================ state & helpers ============================ */
@@ -14,6 +15,7 @@ const S = {
   query: '', results: null, addMsg: '',
   sheetBook: null, askEds: null, installPrompt: null, starting: false,
   coloring: [], cprog: {}, colorUrls: {}, colorSignedAt: 0,
+  quizzes: [], qprog: {},
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -111,6 +113,7 @@ function friendly(e) {
   if (/Failed to fetch|NetworkError|network/i.test(m)) return "Can't reach the internet right now. Try again in a moment.";
   if (/Password should be/i.test(m)) return m;
   if (/bad_word/.test(m)) return 'The puzzle word needs 3 to 8 letters (A to Z only).';
+  if (/quiz_limit/.test(m)) return "This month's climbs are used up. More next month!";
   if (/bad_amount/.test(m)) return "That amount doesn't look right.";
   return 'Something went wrong. Please try again.';
 }
@@ -195,6 +198,9 @@ const ICON = {
   flag: '<path d="M5.5 21V3.5"/><path d="M5.5 4.5h12.5l-2.8 4 2.8 4H5.5"/><path d="M3.5 21h4"/>',
   purse: '<path d="M8.6 7.5 6.8 4h10.4l-1.8 3.5"/><path d="M8.6 7.5h6.8c3.5 2.4 5.6 5.6 5.1 8.8-.5 2.8-3.4 4.2-8.5 4.2s-8-1.4-8.5-4.2c-.5-3.2 1.6-6.4 5.1-8.8z"/><path d="M12 11.3v6M14 12.4c-.6-.7-3.8-1-3.8.8 0 1.9 3.8 1 3.8 2.9 0 1.7-3.1 1.6-4 .7"/>',
   barcode: '<path d="M4 5.5v13M6.5 5.5v13M9.5 5.5v13M12 5.5v13M15 5.5v13M17.5 5.5v13M20 5.5v13"/>',
+  mountain: '<path d="M2 20 8.5 9l3.2 5L15 6.5 22 20z"/><path d="m12.8 11.4 2.2 1.6 2.3-1.9M6.6 12.3l1.9 1.3 1.5-1.2"/>',
+  peak: '<path d="M2.5 20 9.2 7.8l3.6 6 2.4-3.6L21.5 20z"/><path d="M9.2 7.8V3l4.2 1.6-4.2 1.6"/>',
+  gem: '<path d="M7 4.5h10l4 5.2L12 20.5 3 9.7z"/><path d="M3 9.7h18M7 4.5l2.2 5.2L12 20.5l2.8-10.8L17 4.5M9.2 9.7 12 4.5l2.8 5.2"/>',
   palette: '<path d="M12 3.5c-4.9 0-8.5 3.6-8.5 8.2 0 4.4 3.6 8.8 7.7 8.8 1.5 0 1.9-1.1 1.4-2.2-.6-1.2.1-2.5 1.6-2.5h2.1c2.4 0 4.2-1.9 4.2-4.4 0-4.5-3.8-7.9-8.5-7.9z"/><circle cx="7.8" cy="11.2" r="1.2" fill="currentColor"/><circle cx="10.6" cy="7.4" r="1.2" fill="currentColor"/><circle cx="15.2" cy="7.9" r="1.2" fill="currentColor"/>',
 };
 const icon = (n, size = 24) => `<svg class="ic" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
@@ -250,11 +256,12 @@ function render() {
 async function refresh({ quiet = false } = {}) {
   const reader = S.me?.role === 'reader';
   const none = Promise.resolve([]);
-  const [books, requests, art, profiles, notes, quotes, recaps, surprises, coloring, cprog] = await Promise.all([
+  const [books, requests, art, profiles, notes, quotes, recaps, surprises, coloring, cprog, quizzes, qprog] = await Promise.all([
     db.books(), db.requests(), db.art().catch(() => []), db.profiles().catch(() => S.profiles),
     reader ? db.notes().catch(() => []) : none, reader ? db.quotes().catch(() => []) : none,
     reader ? db.recaps().catch(() => []) : none, reader ? none : db.surprises().catch(() => []),
     reader ? db.coloringPages().catch(() => []) : none, reader ? db.coloringProgress().catch(() => []) : none,
+    db.quizzes().catch(() => []), db.quizProgress().catch(() => []),
   ]);
   S.books = books; S.requests = requests; S.art = art; S.profiles = profiles;
   const mine = profiles.find((p) => p.id === S.me?.id);
@@ -262,11 +269,13 @@ async function refresh({ quiet = false } = {}) {
   S.notes = Object.fromEntries(notes.map((n) => [n.book_id, n]));
   S.quotes = quotes; S.recaps = recaps; S.surprises = surprises;
   S.coloring = coloring; S.cprog = Object.fromEntries(cprog.map((r) => [r.page_key, r]));
+  S.quizzes = quizzes; S.qprog = Object.fromEntries(qprog.map((r) => [r.quiz_id, r]));
   checkBadges();
   await Promise.all([signArt(), signColoring()]);
   // Keep the open book's pictures current (e.g. when one finishes painting).
   const slot = $('#art-slot');
   if (slot && sheet.open && S.sheetBook?.id) slot.innerHTML = artCards(S.sheetBook.id);
+  paintClimbs();
   if (quiet && S.tab === 'add') { renderTabs(); return; }
   render();
 }
@@ -351,6 +360,100 @@ async function openColorPage(key) {
     },
   });
   if (S.tab === 'color') render();
+}
+
+/* ============================ book climbs ============================ */
+
+// Three trivia races per book (js/climb.js). The database makes them as she reads: the first
+// when she starts, the second when she says she's halfway, the summit when she finishes.
+const PARTS = ['start', 'half', 'summit'];
+const quizFor = (bookId, part) => S.quizzes.find((q) => q.book_id === bookId && q.part === part);
+const quizWon = (q) => !!(q && S.qprog[q.id]?.wins);
+const summitWon = (bookId) => quizWon(quizFor(bookId, 'summit'));
+const quizStuck = (q) => ['waiting', 'pending', 'working'].includes(q.status) && Date.now() - new Date(q.updated_at).getTime() > 25 * 60e3;
+
+function climbRow(b, part) {
+  const q = quizFor(b.id, part), pr = q && S.qprog[q.id];
+  const reading = b.reading_status === 'reading';
+  let sub = '', btn = '';
+  if (!q) {
+    if (part === 'half' && (reading || b.reading_status === 'read')) {
+      sub = reading ? 'Questions from the first half. Tap when you get there.' : '';
+      btn = isParent() ? '' : `<button class="btn small" data-act="climb-half" data-id="${b.id}" ${reading ? 'data-confirm="Halfway for sure?"' : ''}>${reading ? "I'm halfway" : 'Make it'}</button>`;
+    } else if (part === 'summit' && reading) sub = 'Unlocks when you finish the book.';
+    else return '';
+  } else if (q.status === 'ready') {
+    sub = pr?.wins ? (pr.best_slips === 0 ? 'Climbed without a slip' : `Climbed, best run ${plural(pr.best_slips ?? 0, 'slip')}`) : `Race ${q.rival?.name || 'your rival'} to the flag`;
+    btn = `<button class="btn small ${pr?.wins || isParent() ? '' : 'primary'}" data-act="climb" data-id="${q.id}">${isParent() ? 'Try it' : pr?.wins ? 'Race again' : 'Climb'}</button>`;
+  } else if (q.status === 'thin') {
+    sub = "There isn't enough solid information about this book for a fair quiz yet.";
+    if (isParent()) btn = `<button class="btn small" data-act="retry-quiz" data-id="${q.id}">Try again</button>`;
+  } else if (q.status === 'capped' || q.status === 'failed') {
+    sub = q.status === 'capped' ? "Over this month's limit." : `This one didn't work out${isParent() && q.error ? ` (${q.error})` : ''}.`;
+    btn = `<button class="btn small" data-act="retry-quiz" data-id="${q.id}">Try again</button>`;
+  } else sub = quizStuck(q) ? 'This is taking longer than usual.' : 'Being written now. It takes a few minutes.';
+  return `<li class="climb-row${quizWon(q) ? ' won' : ''}${btn ? '' : ' quiet'}"><span class="climb-ic">${icon(part === 'summit' ? 'peak' : 'flag', 22)}</span>
+    <span class="climb-text"><strong>${PART_NAME[part]}</strong><span class="small muted">${esc(sub)}</span></span>${btn}</li>`;
+}
+function climbSection(b) {
+  if (!b?.id || !(['reading', 'read'].includes(b.reading_status) || PARTS.some((p) => quizFor(b.id, p)))) return '';
+  const rows = PARTS.map((p) => climbRow(b, p)).join('');
+  return rows ? `<section class="art-section"><h3>Climbs</h3><ul class="climb-rows">${rows}</ul></section>` : '';
+}
+function paintClimbs() {
+  const slot = $('#climb-slot');
+  if (slot && sheet.open && S.sheetBook?.id && !slot.querySelector('[data-armed]')) slot.innerHTML = climbSection(bookById(S.sheetBook.id) || S.sheetBook);
+}
+// On her shelf: climbs that are ready and not yet won, newest first.
+function climbCard() {
+  const ready = S.quizzes.filter((q) => q.status === 'ready' && q.book_id && !quizWon(q));
+  if (!ready.length) return '';
+  const books = [...new Set(ready.map((q) => q.book_id))].slice(0, 3);
+  const picks = books.map((id) => PARTS.map((p) => ready.find((q) => q.book_id === id && q.part === p)).find(Boolean));
+  return `<section class="climb-card"><span class="eyebrow">Ready to climb</span><ul class="climb-rows">${picks.map((q) => `<li class="climb-row">
+    <span class="climb-ic">${icon(q.part === 'summit' ? 'peak' : 'flag', 22)}</span>
+    <span class="climb-text"><strong>${esc(q.title)}</strong><span class="small muted">${PART_NAME[q.part]} · race ${esc(q.rival?.name || 'your rival')}</span></span>
+    <button class="btn small primary" data-act="climb" data-id="${q.id}" aria-label="${esc(`${PART_NAME[q.part]}: ${q.title}`)}">Climb</button></li>`).join('')}</ul></section>`;
+}
+async function playClimb(id) {
+  const quiz = S.quizzes.find((q) => q.id === id);
+  if (!quiz || quiz.status !== 'ready') return;
+  const fromBook = sheet.open ? quiz.book_id : null;
+  const mine = !isParent();
+  const all = await db.quizQuestions(id);
+  const pr = () => S.qprog[id] || { reader_id: S.me.id, quiz_id: id, plays: 0, wins: 0, best_slips: null, won_at: null, flagged: [] };
+  const left = all.filter((q) => !pr().flagged.includes(q.id));
+  const store = (patch) => {
+    const { updated_at, ...row } = { ...pr(), ...patch };
+    S.qprog[id] = row;
+    db.saveQuizProgress(row).catch((e) => console.warn('climb progress', e));
+  };
+  if (sheet.open) await closeSheet();
+  await openClimb({
+    quiz, questions: left.length >= 5 ? left : all, wins: mine ? pr().wins : 0,
+    onRace: ({ won, slips }) => {
+      if (!mine) return;
+      const p = pr();
+      store({ plays: p.plays + 1, wins: p.wins + (won ? 1 : 0), won_at: p.won_at || (won ? new Date().toISOString() : null),
+        best_slips: won ? Math.min(p.best_slips ?? 99, slips) : p.best_slips });
+    },
+    onFlag: mine ? (qid, on) => store({ flagged: on ? [...new Set([...pr().flagged, qid])] : pr().flagged.filter((x) => x !== qid) }) : null,
+  });
+  checkBadges();
+  render();
+  const b = fromBook && bookById(fromBook);
+  if (b) openBook(b);
+}
+// For Father: how she's doing, and any climb that needs a nudge.
+function climbReport() {
+  if (!S.quizzes.length) return '';
+  const won = S.quizzes.filter(quizWon), bad = S.quizzes.filter((q) => q.book_id && ['failed', 'capped', 'thin'].includes(q.status));
+  const flags = Object.values(S.qprog).reduce((n, p) => n + (p.flagged?.length || 0), 0);
+  return `<section class="group"><h3>Her climbs <span class="count">${won.length}</span></h3>
+    <p class="small">${won.length ? `${plural(won.length, 'climb')} won, ${plural(won.filter((q) => q.part === 'summit').length, 'summit')} reached.` : 'None won yet.'}${flags ? ` She marked ${plural(flags, 'question')} as wrong.` : ''} Open one of her books to try its climbs yourself.</p>
+    ${bad.length ? `<ul class="rows">${bad.map((q) => `<li class="row"><div class="row-main"><span class="row-title">${esc(q.title)} <span class="muted small">(${PART_NAME[q.part].toLowerCase()})</span></span>
+      <span class="muted small">${esc(q.status === 'capped' ? 'Over the monthly limit' : q.status === 'thin' ? 'Not enough sure questions' : `Failed${q.error ? `: ${q.error}` : ''}`)}</span>
+      <button class="btn small" data-act="retry-quiz" data-id="${q.id}">Try again</button></div></li>`).join('')}</ul>` : ''}</section>`;
 }
 
 /* ============================ book art ============================ */
@@ -489,6 +592,9 @@ const BADGES = [
   ['tropes', 'bookmark', 'Trope Scholar', 'Tag books with 8 different tropes', (c) => c.tags >= 8],
   ['quotes', 'quote', 'Silver Tongue', 'Save 10 favorite quotes', (c) => c.quotes >= 10],
   ['art', 'frame', 'Patron of the Arts', 'Collect 10 book pictures', (c) => c.art >= 10],
+  ['climb', 'peak', 'First Ascent', 'Win your first book climb', (c) => c.climbs >= 1],
+  ['flawless', 'gem', 'Not One Slip', 'Win a climb with no wrong answers', (c) => c.flawless],
+  ['summits', 'mountain', 'Summit Seeker', 'Win the summit climb of 5 books', (c) => c.summits >= 5],
   ['dnf', 'door', 'Not My Kingdom', "Put down a book that wasn't for you", (c) => c.dnf],
   ['delivery', 'letter', 'Royal Courier', 'Get 5 books you asked for', (c) => c.arrived >= 5],
 ];
@@ -511,6 +617,9 @@ function badgeCtx() {
     goal: !!goal && finishedIn(thisYear()).length >= goal,
     arrived: S.requests.filter((r) => r.status === 'arrived').length,
     trials: !!S.me?.welcome_seen_at,
+    climbs: Object.values(S.qprog).filter((p) => p.wins).length,
+    flawless: Object.values(S.qprog).some((p) => p.wins && p.best_slips === 0),
+    summits: S.quizzes.filter((q) => q.part === 'summit' && quizWon(q)).length,
   };
 }
 function earnedBadges() {
@@ -704,6 +813,7 @@ function showWelcome(preview = false, afterIntro = false) {
       <li>${icon('barcode')} Scan the barcodes on your books to fill your shelves fast.</li>
       <li>${icon('letter')} Ask ${esc(P())} for a book, hardcover or paperback.</li>
       <li>${icon('frame')} Start or finish a book and a painting of it appears.</li>
+      <li>${icon('peak')} Race a rival up the mountain with questions about each book you read.</li>
       <li>${icon('crown')} Set a goal, tag your tropes, keep your favorite lines, earn badges.</li>
     </ul>
     ${waiting ? `<p class="hint welcome-hint">One secret: add your favorite book and mark it <strong>Read</strong>. Something is waiting for you.</p>` : ''}
@@ -785,6 +895,7 @@ function renderLibrary() {
     <h2 class="page-title">My Books <span class="count">${lib.length}</span></h2>
     ${recapBanner()}
     ${goalCard()}
+    ${S.libFilter === 'all' && !S.tagFilter ? climbCard() : ''}
     ${S.libFilter === 'all' && !S.tagFilter ? quoteCard() : ''}
     ${ups.length && S.libFilter === 'all' && !S.tagFilter ? `<section class="up-next"><h3>Next in the series</h3>${ups.map(nextCard).join('')}</section>` : ''}
     ${reading.length && S.libFilter === 'all' ? `<p class="now-reading"><span class="eyebrow">Currently reading</span> ${reading.map((b) => `<button class="linkish" data-act="open-book" data-id="${b.id}">${esc(b.title)}</button>`).join(', ')}</p>` : ''}
@@ -807,7 +918,7 @@ function tile(b) {
     b.shelf === 'borrowed' ? 'Borrowed' : b.format ? FMT[b.format] : '',
   ].filter(Boolean);
   return `<li><button class="tile" data-act="open-book" data-id="${b.id}">
-    ${cover(b)}
+    ${summitWon(b.id) ? `<span class="tile-cover">${cover(b)}<span class="tile-peak" title="Summit reached">${icon('peak', 18)}<span class="sr-only">Summit reached</span></span></span>` : cover(b)}
     <span class="tile-title">${esc(b.title)}</span>
     <span class="tile-meta">${esc(tags.join(' · '))}</span>
   </button></li>`;
@@ -1003,7 +1114,7 @@ function openBook(input) {
   const token = {};
   const r = existing ? openRequestFor(existing.id) : null;
   let body = bookHead(b);
-  if (existing) body += `<div id="art-slot">${artCards(existing.id)}</div>`;
+  if (existing) body += `<div id="art-slot">${artCards(existing.id)}</div><div id="climb-slot">${climbSection(b)}</div>`;
   if (existing && !isParent() && b.reading_status === 'read' && nextUp().some((x) => x.id === b.id)) body += nextCard(b);
   if (r) body += `<div class="req-banner">${pill(r.status)} <span class="small">${esc(FMT[r.format_pref])} · asked ${fmtDate(r.created_at)}</span></div>`;
 
@@ -1326,7 +1437,7 @@ function renderHerBooks() {
     ${reading.length ? `<section class="group"><h3>Reading now</h3><ul class="rows">${reading.map(row).join('')}</ul></section>` : ''}
     <section class="group"><h3>Owns <span class="count">${own.length}</span></h3>
       ${own.length ? `<ul class="rows compact">${own.map(row).join('')}</ul>` : '<p class="muted">Nothing scanned in yet.</p>'}</section>
-    ${isDemo ? '' : `<section class="group"><h3>Her book art <span class="count">${readyArt().length}</span></h3>${artProblems()}${artGallery()}</section>`}`;
+    ${isDemo ? '' : `<section class="group"><h3>Her book art <span class="count">${readyArt().length}</span></h3>${artProblems()}${artGallery()}</section>${climbReport()}`}`;
 }
 
 // Pictures that failed, hit the limit, or got stuck, so Dad can retry them.
@@ -1567,6 +1678,20 @@ const ACTIONS = {
   'review': (el) => openReview(el.dataset.id),
   'open-art': (el) => openArt(el.dataset.id),
   'color': (el) => openColorPage(el.dataset.key),
+  'climb': (el) => { el.disabled = true; return playClimb(el.dataset.id).finally(() => { el.disabled = false; }); },
+  async 'climb-half'(el) {
+    el.disabled = true;
+    try { await db.halfQuiz(el.dataset.id); } finally { el.disabled = false; }
+    delete el.dataset.armed;
+    toast('Your halfway climb is being written');
+    await refresh({ quiet: true });
+  },
+  async 'retry-quiz'(el) {
+    el.disabled = true;
+    try { await db.retryQuiz(el.dataset.id); } finally { el.disabled = false; }
+    toast('Trying that climb again');
+    await refresh({ quiet: true });
+  },
   'goal': () => openGoal(),
   'goal-pick': (el) => saveGoal(+el.dataset.v),
   'goal-clear': () => saveGoal(null),
@@ -1650,10 +1775,10 @@ const ACTIONS = {
     Object.assign(bookById(b.id) || {}, saved);
     S.sheetBook = saved;
     if (!isDemo && ['reading', 'read'].includes(patch.reading_status) && b.reading_status !== patch.reading_status) {
-      S.art = await db.art().catch(() => S.art);
+      [S.art, S.quizzes] = await Promise.all([db.art().catch(() => S.art), db.quizzes().catch(() => S.quizzes)]);
       const fresh = S.art.find((a) => a.book_id === b.id && a.milestone === (patch.reading_status === 'reading' ? 'start' : 'finish')
         && ['pending', 'working'].includes(a.status));
-      if (fresh) toast(patch.reading_status === 'reading' ? 'Happy reading! Your picture is being painted.' : 'You finished it! A new picture is on its way.');
+      if (fresh) toast(patch.reading_status === 'reading' ? 'Happy reading! Your picture and first climb are on the way.' : 'You finished it! A new picture and your summit climb are on the way.');
     }
     render();
     openBook(saved);

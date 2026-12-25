@@ -190,3 +190,20 @@ html.intro-open, html.intro-open body { overflow: hidden; }
   opacity: .5; mix-blend-mode: overlay; }
 .intro-sky { transition: opacity 1.6s ease; }
 .intro[data-bd="loot"] .intro-sky, .intro[data-bd="maze"] .intro-sky { opacity: .45; }
+
+/* ---------- book climbs (js/climb.js) ---------- */
+.climb .climb-close { left: auto; right: 10px; }
+.climb .intro-stage { padding-top: 34px; }
+.climb h2 { overflow-wrap: anywhere; }
+.climb-btns { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.climb-review { margin-top: 26px; text-align: left; }
+.climb-review h3 { margin: 0 0 8px; font: 600 .74rem var(--label); letter-spacing: .16em; text-transform: uppercase; color: #dcb466; }
+.climb-review ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.climb-review li { padding: 10px 14px; border-radius: 8px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(220, 180, 102, .25); }
+.climb-review li.missed { border-color: rgba(196, 90, 115, .7); }
+.climb-review p { margin: 0; }
+.climb-q { font-size: 1rem !important; }
+.climb-a { color: #f6e2a8 !important; font-weight: 700; }
+.climb-flag { margin-top: 2px; min-height: 40px; padding: 6px 0; border: 0; background: none; color: #bfae96; font: italic .95rem var(--body); text-decoration: underline; text-underline-offset: 3px; }
+.climb-flag[aria-pressed="true"] { color: #e5859c; }
+.climb-miss { color: #e5859c; font-weight: 400; font-style: italic; }

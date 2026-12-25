@@ -89,6 +89,14 @@ async function makeReal() {
     async saveColoringMap(id, png, meta) { ok(await sb.rpc('save_coloring_map', { p_id: id, p_png: png, p_meta: meta })); },
     async coloringProgress() { return ok(await sb.from('coloring_progress').select('*')); },
     async saveColoringProgress(row) { ok(await sb.from('coloring_progress').upsert(row)); },
+    async quizzes() {
+      return ok(await sb.from('book_quizzes').select('id, book_id, part, title, status, error, n, rival, created_at, updated_at').order('created_at', { ascending: false }));
+    },
+    async quizQuestions(id) { return ok(await sb.from('book_quizzes').select('questions').eq('id', id).single()).questions || []; },
+    async quizProgress() { return ok(await sb.from('quiz_progress').select('*')); },
+    async saveQuizProgress(row) { ok(await sb.from('quiz_progress').upsert(row)); },
+    async halfQuiz(bookId) { ok(await sb.rpc('request_half_quiz', { p_book: bookId })); },
+    async retryQuiz(id) { ok(await sb.rpc('retry_quiz', { p_id: id })); },
     async savePush(s) { ok(await sb.rpc('save_push_subscription', { p_endpoint: s.endpoint, p_p256dh: s.p256dh, p_auth: s.auth })); },
     async notify(requestId) {
       try { await sb.functions.invoke('notify', { body: { request_id: requestId } }); } catch (e) { console.warn('notify failed', e); }
@@ -105,6 +113,7 @@ async function makeReal() {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'requests' }, cb)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'books' }, cb)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'book_art' }, cb)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'book_quizzes' }, cb)
         .subscribe();
     },
   };
@@ -265,6 +274,21 @@ It only gets written once a year, in late December.`,
     async coloringProgress() { return Object.values(clone(st.cprog || {})); },
     // Saved quietly (no re-render): progress changes many times while she colors.
     async saveColoringProgress(row) { st.cprog ||= {}; st.cprog[row.page_key] = { ...row, updated_at: now() }; save(); },
+    // Practice climbs: made-up questions, ready right away.
+    async quizzes() {
+      return st.books.flatMap((b) => {
+        const parts = b.reading_status === 'read' ? ['start', 'half', 'summit'] : b.reading_status === 'reading' ? ['start', ...(st.half?.[b.id] ? ['half'] : [])] : [];
+        return parts.map((part) => ({ id: `${b.id}:${part}`, book_id: b.id, part, title: b.title, status: 'ready', error: null, n: 10, created_at: b.created_at, updated_at: b.created_at,
+          rival: { name: 'Practice', intro: 'This is a practice rival. The real app writes one from your book.', win: 'Nicely climbed.', lose: 'Practice makes perfect.' } }));
+      });
+    },
+    async quizQuestions() {
+      return Array.from({ length: 10 }, (_, i) => ({ id: i, q: `Practice question ${i + 1}: what is ${i + 2} + ${i + 3}?`, a: String(2 * i + 5), w: [String(2 * i + 4), String(2 * i + 6), String(2 * i + 8)] }));
+    },
+    async quizProgress() { return Object.values(clone(st.qprog || {})); },
+    async saveQuizProgress(row) { st.qprog ||= {}; st.qprog[row.quiz_id] = clone(row); save(); },
+    async halfQuiz(bookId) { st.half ||= {}; st.half[bookId] = true; changed(); },
+    async retryQuiz() {},
     async savePush() {},
     async notify() {},
     async resolveLink() { return {}; },

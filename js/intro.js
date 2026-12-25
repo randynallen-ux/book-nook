@@ -66,7 +66,7 @@ const purseArt = () => `<img class="purse-art" src="./art/purse.webp" alt="" ari
 
 /* ------------------------------ the sky ------------------------------ */
 
-function startSky(canvas) {
+export function startSky(canvas) {
   const ctx = canvas.getContext('2d');
   let w, h, stars, embers, raf;
   const size = () => {
@@ -152,14 +152,15 @@ const TRIVIA = [
 ];
 
 // Ledges on the painted mountain (art/mount.webp, drawn into a 300 x 195 box).
-const LEDGES = [[150, 180], [125, 142], [165, 112], [130, 82], [160, 52], [149, 8]];
-function mountainSVG() {
+export const LEDGES = [[150, 180], [125, 142], [165, 112], [130, 82], [160, 52], [149, 8]];
+// The rival's name tag sits above the marker, or below it (book climbs, where names can be long).
+export function mountainSVG(rival = 'BLAIR', below = false) {
   const path = LEDGES.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join('');
   return `<svg class="mount" viewBox="0 0 300 195" aria-hidden="true">
   <image href="./art/mount.webp" x="0" y="0" width="300" height="195" preserveAspectRatio="xMidYMid slice"/>
   <path d="${path}" fill="none" stroke="#f3d79a" stroke-width="1.3" stroke-dasharray="2 5" stroke-linecap="round" opacity=".75"/>
   <g class="mt-flag"><path d="M152 24V3" stroke="#d8c7a0" stroke-width="1.6"/><path class="mt-pennant" d="M153 3h18l-5 5 5 5h-18z" fill="#9b3352" stroke="#e8bf62" stroke-width=".8"/></g>
-  <g class="mt-rival" style="transform:translate(${LEDGES[0][0] + 12}px,${LEDGES[0][1] - 6}px)"><circle r="6" fill="#5e1328" stroke="#e5859c" stroke-width="1.5"/><text y="-10" text-anchor="middle">BLAIR</text></g>
+  <g class="mt-rival" style="transform:translate(${LEDGES[0][0] + 12}px,${LEDGES[0][1] - 6}px)"><circle r="6" fill="#5e1328" stroke="#e5859c" stroke-width="1.5"/><text y="${below ? 14 : -10}" text-anchor="middle">${esc(rival)}</text></g>
   <g class="mt-you" style="transform:translate(${LEDGES[0][0] - 12}px,${LEDGES[0][1] - 6}px)"><circle r="8" fill="#e9eef6" opacity=".3"/><circle r="6" fill="#e9eef6" stroke="#fff" stroke-width="1.5"/><text y="-11" text-anchor="middle">YOU</text></g>
 </svg>`;
 }
